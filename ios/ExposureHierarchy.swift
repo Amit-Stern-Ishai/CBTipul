@@ -48,14 +48,14 @@ enum ExposureRequest {
             throw ExposureFailure.failed
         }
     }
-    @MainActor static func enabled(client: SupabaseClient, patient: UUID) async throws -> Bool {
+    @MainActor static func enabled(client: SupabaseClient, patient: UUID, practice: Bool = false) async throws -> Bool {
         struct Row: Decodable { let id: UUID }
-        let rows: [Row] = try await client.from("patient_assignments").select("id").eq("patient_id", value: patient.uuidString).eq("type", value: "exposure_hierarchy").is("cancelled_at", value: nil).limit(1).execute().value
+        let rows: [Row] = try await client.from("patient_assignments").select("id").eq("patient_id", value: patient.uuidString).eq("type", value: practice ? "exposure_practice" : "exposure_hierarchy").is("cancelled_at", value: nil).limit(1).execute().value
         return !rows.isEmpty
     }
-    @MainActor static func setEnabled(client: SupabaseClient, patient: UUID, enabled: Bool) async throws {
+    @MainActor static func setEnabled(client: SupabaseClient, patient: UUID, enabled: Bool, practice: Bool = false) async throws {
         struct Parameters: Encodable { let p_patient_id: UUID; let p_enabled: Bool }
-        _ = try await client.rpc("set_patient_exposure_hierarchy_enabled", params: Parameters(p_patient_id: patient, p_enabled: enabled)).execute()
-        guard try await self.enabled(client: client, patient: patient) == enabled else { throw ExposureFailure.failed }
+        _ = try await client.rpc(practice ? "set_patient_exposure_practice_enabled" : "set_patient_exposure_hierarchy_enabled", params: Parameters(p_patient_id: patient, p_enabled: enabled)).execute()
+        guard try await self.enabled(client: client, patient: patient, practice: practice) == enabled else { throw ExposureFailure.failed }
     }
 }

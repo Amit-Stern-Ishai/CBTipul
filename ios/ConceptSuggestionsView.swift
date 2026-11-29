@@ -1,11 +1,15 @@
 import SwiftUI
 import Supabase
 
+struct ConceptSuggestion: Decodable, Hashable {
+    let text: String
+    let rationale: String
+}
 struct ConceptSuggestionsResponse: Decodable {
-    let suggestions: [String]
-    func validated() throws -> [String] {
-        guard suggestions.count <= 4, suggestions.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.unicodeScalars.count <= 1500 }) else { throw ConceptFailure.failed }
-        var seen = Set<String>(); return suggestions.filter { seen.insert($0).inserted }
+    let suggestions: [ConceptSuggestion]
+    func validated() throws -> [ConceptSuggestion] {
+        guard suggestions.count <= 4, suggestions.allSatisfy({ !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.text.unicodeScalars.count <= 1500 }) else { throw ConceptFailure.failed }
+        var seen = Set<String>(); return suggestions.filter { seen.insert($0.text).inserted }
     }
 }
 struct ConceptSuggestionRequest: Encodable {
@@ -26,7 +30,8 @@ struct ConceptSuggestionsView<Content: View>: View {
     @Environment(DiaryOneStore.self) private var diaryOne
     @Environment(DiaryTwoStore.self) private var diaryTwo
     @Environment(DiaryThreeStore.self) private var diaryThree
-    @State private var suggestions: [String]?
+    @State private var suggestions: [ConceptSuggestion]?
+    @State private var explained = Set<String>()
     @State private var selected = Set<String>()
     @State private var loading = false
     @State private var error: String?
@@ -59,22 +64,30 @@ struct ConceptSuggestionsView<Content: View>: View {
                 if suggestions.isEmpty { Text("אין מספיק מידע להצעות").foregroundStyle(Theme.textBody) }
                 else {
                     Text("הצעות לבדיקה — בחרו מה להוסיף").font(BrandTypography.footnote).foregroundStyle(Theme.textBody)
-                    ForEach(suggestions, id: \.self) { text in
-                        Button { if selected.contains(text) { selected.remove(text) } else { selected.insert(text) } } label: {
-                            HStack(alignment: .top) { Image(systemName: selected.contains(text) ? "checkmark.square.fill" : "square"); Text(text).multilineTextAlignment(.leading); Spacer(minLength: 0) }.frame(minHeight: 44)
-                        }.buttonStyle(.plain).foregroundStyle(Theme.textBright).accessibilityAddTraits(selected.contains(text) ? .isSelected : []).disabled(disabled)
+                    ForEach(suggestions, id: \.text) { suggestion in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .top) {
+                                Button { if selected.contains(suggestion.text) { selected.remove(suggestion.text) } else { selected.insert(suggestion.text) } } label: {
+                                    HStack(alignment: .top) { Image(systemName: selected.contains(suggestion.text) ? "checkmark.square.fill" : "square"); Text(suggestion.text).multilineTextAlignment(.leading); Spacer(minLength: 0) }.frame(minHeight: 44)
+                                }.buttonStyle(.plain).foregroundStyle(Theme.textBright).accessibilityAddTraits(selected.contains(suggestion.text) ? .isSelected : []).disabled(disabled)
+                                Button { if explained.contains(suggestion.text) { explained.remove(suggestion.text) } else { explained.insert(suggestion.text) } } label: {
+                                    Text("?").frame(width: 44, height: 44)
+                                }.buttonStyle(.plain).accessibilityLabel("למה ההצעה הזו?").accessibilityHint(suggestion.text).accessibilityValue(explained.contains(suggestion.text) ? "מורחב" : "מצומצם")
+                            }
+                            if explained.contains(suggestion.text) { Text(suggestion.rationale).font(BrandTypography.footnote).foregroundStyle(Theme.textBody).fixedSize(horizontal: false, vertical: true) }
+                        }
                     }
-                    Button("הוספת הנבחרות") { add(suggestions.filter { selected.contains($0) }); self.suggestions = nil; selected = [] }.buttonStyle(.bordered).disabled(disabled || selected.isEmpty || draft[section].count + selected.count > 30)
+                    Button("הוספת הנבחרות") { add(suggestions.filter { selected.contains($0.text) }.map(\.text)); self.suggestions = nil; selected = []; explained = [] }.buttonStyle(.bordered).disabled(disabled || selected.isEmpty || draft[section].count + selected.count > 30)
                 }
             }
         }
         .onDisappear { request?.cancel(); request = nil; suggestions = nil }
-        .onChange(of: auth.currentUserId) { _, _ in request?.cancel(); suggestions = nil; selected = []; error = nil }
+        .onChange(of: auth.currentUserId) { _, _ in request?.cancel(); suggestions = nil; selected = []; explained = []; error = nil }
     }
     private func generate() {
         guard !loading, !disabled, let patientID, let owner = auth.currentUserId,
               let patient = store.patients.first(where: { $0.id.queryValue.lowercased() == patientID.lowercased() }) else { return }
-        loading = true; error = nil; suggestions = nil; selected = []
+        loading = true; error = nil; suggestions = nil; selected = []; explained = []
         let snapshot = draft
         request = Task { @MainActor in
             defer { if !Task.isCancelled { loading = false } }
@@ -92,7 +105,7 @@ struct ConceptSuggestionsView<Content: View>: View {
                 try await EntitlementState.shared.requireWrite()
                 let response: ConceptSuggestionsResponse = try await auth.client.functions.invoke("suggest-conceptualization-section", options: .init(body: ConceptSuggestionRequest(patient_id: patientID, section: section.rawValue, document: snapshot, patient_context: context)))
                 try Task.checkCancellation(); guard owner == auth.currentUserId else { return }
-                suggestions = try response.validated().filter { !snapshot[section].contains($0) }
+                suggestions = try response.validated().filter { !snapshot[section].contains($0.text) }
             } catch is CancellationError { }
             catch is AIDataSharingConsentDeclinedError { }
             catch { if !Task.isCancelled && owner == auth.currentUserId { self.error = conceptSuggestionMessage(error) } }

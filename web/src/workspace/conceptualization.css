@@ -15,3 +15,5 @@
 .concept-editor .concept-ai-option{display:inline-flex;align-items:center;min-height:44px;padding:4px 6px;background:transparent;border:0;box-shadow:none;color:var(--ink,#00244e);font-size:14px;font-weight:400;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .concept-editor .concept-ai-option:hover:not(:disabled){background:transparent;color:#006b68}
 .concept-editor .concept-ai-option:disabled{cursor:default;opacity:.55}
+
+.concept-suggestion-line{display:flex;align-items:flex-start;gap:8px}.concept-suggestion-line .concept-suggestion{flex:1;min-width:0}.concept-why{flex:none;min-width:44px;min-height:44px;background:transparent;color:var(--primary,#285a8c);border:1px solid var(--border,#cbd5e1);border-radius:8px}.concept-rationale{margin:0 32px 12px;font-size:.875rem;color:var(--muted,#526477);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}

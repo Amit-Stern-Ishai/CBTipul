@@ -9,21 +9,28 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.*
 
+data class ConceptSuggestion(val text: String, val rationale: String)
+
 object ConceptSuggestions {
     fun body(patient: String, section: ConceptSection, document: ConceptDocument, context: String) = buildJsonObject {
         put("patient_id", patient); put("section", section.key)
         put("document", buildJsonObject { ConceptSection.entries.forEach { put(it.key, JsonArray(document.getValue(it).map(::JsonPrimitive))) } })
         put("patient_context", context)
     }
-    fun decode(root: JsonObject): List<String> {
+    fun decode(root: JsonObject): List<ConceptSuggestion> {
         val rows=(root["suggestions"] as? JsonArray) ?: error("invalid_response")
         require(rows.size<=4)
-        return rows.map { (it as? JsonPrimitive)?.takeIf { p->p.isString }?.content?.takeIf { t->t.isNotBlank()&&t.codePointCount(0,t.length)<=1500 } ?: error("invalid_response") }.distinct()
+        return rows.map {
+            val row=it as? JsonObject ?: error("invalid_response")
+            val text=(row["text"] as? JsonPrimitive)?.takeIf { p->p.isString }?.content?.takeIf { t->t.isNotBlank()&&t.codePointCount(0,t.length)<=1500 } ?: error("invalid_response")
+            val rationale=(row["rationale"] as? JsonPrimitive)?.takeIf { p->p.isString }?.content ?: error("invalid_response")
+            ConceptSuggestion(text,rationale)
+        }.distinctBy { it.text }
     }
     fun append(existing: List<String>, selected: List<String>): List<String> {
         val result=existing.toMutableList();selected.forEach { text->if(result.size<30&&result.none { it.trim()==text.trim() })result.add(text) };return result
     }
-    suspend fun request(client: SupabaseClient, owner:String, patient:String, section:ConceptSection, draft:ConceptDocument, context:String):List<String> {
+    suspend fun request(client: SupabaseClient, owner:String, patient:String, section:ConceptSection, draft:ConceptDocument, context:String):List<ConceptSuggestion> {
         currentCoroutineContext().ensureActive()
         if(client.auth.currentUserOrNull()?.id!=owner)throw CancellationException()
         Entitlements.requireWrite()

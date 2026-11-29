@@ -1,0 +1,16 @@
+import {supabase} from './client';
+import {guard,ApiError,workspaceAccount} from './api';
+export type Situation={text:string;hierarchy_item_id:string|null};
+export type Before={date:string|null;automatic_thoughts:string[];feelings:{name:string;intensity:number}[];thinking_errors:string[];alternative_thoughts:string[];rational_response:string;behavioral_goal:string};
+export type After={date:string|null;goals_achieved:string;predictions_observed:string;reframing_help:string;unexpected_thoughts_and_response:string;lessons_learned:string};
+export type Part='situation'|'before'|'after';
+export type AttemptMeta={id:string;patient_id:string;created_at:string;updated_at:string;situation:Situation;situation_revision:string;before_revision:string|null;after_revision:string|null};
+export type Attempt=AttemptMeta&{before:Before|null;after:After|null};
+export type Option={id:string;situation:string};
+export const newBefore=():Before=>({date:null,automatic_thoughts:[],feelings:[],thinking_errors:[],alternative_thoughts:[],rational_response:'',behavioral_goal:''});
+export const newAfter=():After=>({date:null,goals_achieved:'',predictions_observed:'',reframing_help:'',unexpected_thoughts_and_response:'',lessons_learned:''});
+export function attemptBody(action:string,patient:string|null,id?:string,revision:string|null=null,document?:Situation|Before|After,cursor?:{id:string;created_at:string}){return {action,...(patient?{patient_id:patient}:{}),...(id?{attempt_id:id}:{}),...(action.startsWith('save_')?{expected_revision:revision,document}:{}),...(cursor?{cursor}:{})};}
+export async function attemptRequest(action:string,patient:string,id?:string,revision:string|null=null,document?:Situation|Before|After,cursor?:{id:string;created_at:string}){const owner=workspaceAccount(),done=await guard(action.startsWith('save_'));const {data,error}=await supabase.functions.invoke('patient-exposure-attempts',{body:attemptBody(action,patient,id,revision,document,cursor)});done();if(owner!==workspaceAccount())throw new ApiError('stale');if(error){let code='failed';try{const b=await error.context?.json();if(['revision_conflict','hierarchy_changed'].includes(b?.error))code=b.error;else if([401,403].includes(error.context?.status))code='access';}catch{/* no contents */}throw new ApiError(code);}return data;}
+export async function listAttempts(patient:string):Promise<AttemptMeta[]>{let cursor: {id:string;created_at:string}|undefined;const rows:AttemptMeta[]=[],seen=new Set<string>();do{const data=await attemptRequest('list',patient,undefined,null,undefined,cursor);if(!Array.isArray(data?.attempts))throw new ApiError('failed');rows.push(...data.attempts);cursor=data.next_cursor??undefined;if(cursor){const key=JSON.stringify(cursor);if(seen.has(key))throw new ApiError('failed');seen.add(key);}}while(cursor);return rows.sort((a,b)=>b.created_at.localeCompare(a.created_at));}
+export async function loadAttempt(patient:string,id:string):Promise<Attempt>{return checked(await attemptRequest('load',patient,id),patient,id);}
+export function checked(r:Attempt,patient:string,id:string){if(!r||r.id?.toLowerCase()!==id.toLowerCase()||r.patient_id?.toLowerCase()!==patient.toLowerCase()||typeof r.situation?.text!=='string'||!r.situation_revision)throw new ApiError('failed');return r;}

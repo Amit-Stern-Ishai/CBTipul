@@ -2,7 +2,7 @@ package com.cbtipul.app.ui.patients
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -20,14 +20,15 @@ import java.util.Locale
 internal fun ConceptSuggestionsControl(app:CbTipulApp, patientId:String, section:ConceptSection, draft:ConceptDocument, disabled:Boolean, add:(List<String>)->Unit) {
     val scope=rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
-    var suggestions by remember { mutableStateOf<List<String>?>(null) }
+    var suggestions by remember { mutableStateOf<List<ConceptSuggestion>?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var explained by remember { mutableStateOf(setOf<String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     val colors=Theme.colors
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         TextButton(contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp), colors=ButtonDefaults.textButtonColors(contentColor=colors.textBody), enabled=!disabled&&!loading,onClick={
             if(!loading){
-                loading=true;error=null;suggestions=null;selected=emptySet()
+                loading=true;error=null;suggestions=null;selected=emptySet();explained=emptySet()
                 val snapshot=draft.mapValues { it.value.toList() };val owner=app.authRepository.currentUserId()
                 scope.launch {
                     try {
@@ -41,7 +42,7 @@ internal fun ConceptSuggestionsControl(app:CbTipulApp, patientId:String, section
                             phq={r.getString(when(it){PHQ9Severity.Minimal->R.string.phq9_severity_minimal;PHQ9Severity.Mild->R.string.phq9_severity_mild;PHQ9Severity.Moderate->R.string.phq9_severity_moderate;PHQ9Severity.ModeratelySevere->R.string.phq9_severity_moderately_severe;PHQ9Severity.Severe->R.string.phq9_severity_severe})})
                         val diaries=diaryChatContext(app.diaryOne.loadEntries(patient.id),app.diaryTwo.loadEntries(patient.id),app.diaryThree.loadEntries(patient.id),emptyList())
                         val rows=ConceptSuggestions.request(app.authRepository.supabaseClient,owner,patientId,section,snapshot,"$context\n\n$diaries")
-                        ensureActive();if(owner==app.authRepository.currentUserId())suggestions=rows.filterNot { it in snapshot.getValue(section) }
+                        ensureActive();if(owner==app.authRepository.currentUserId())suggestions=rows.filterNot { it.text in snapshot.getValue(section) }
                     } catch(e:CancellationException){throw e}
                     catch(e:ConsentDeclinedException){ }
                     catch(e:Exception){if(owner==app.authRepository.currentUserId())error=ConceptSuggestions.message(e)}
@@ -55,8 +56,19 @@ internal fun ConceptSuggestionsControl(app:CbTipulApp, patientId:String, section
             if(rows.isEmpty()) Text("אין מספיק מידע להצעות",color=colors.textBody)
             else {
                 Text("הצעות לבדיקה — בחרו מה להוסיף",color=colors.textBody,style=MaterialTheme.typography.bodySmall)
-                rows.forEach { text-> Row(Modifier.fillMaxWidth().toggleable(value=text in selected, enabled=!disabled, role=Role.Checkbox, onValueChange={selected=if(it)selected+text else selected-text})) { Checkbox(checked=text in selected,enabled=!disabled,onCheckedChange=null);Text(text,color=colors.textBright,modifier=Modifier.padding(top=12.dp)) } }
-                OutlinedButton(enabled=!disabled&&selected.isNotEmpty()&&draft.getValue(section).size+selected.size<=30,onClick={add(rows.filter { it in selected });suggestions=null;selected=emptySet()}){Text("הוספת הנבחרות")}
+                rows.forEach { suggestion ->
+                    Column {
+                        Row(Modifier.fillMaxWidth()) {
+                            Row(Modifier.weight(1f).toggleable(value=suggestion.text in selected, enabled=!disabled, role=Role.Checkbox, onValueChange={selected=if(it)selected+suggestion.text else selected-suggestion.text})) {
+                                Checkbox(checked=suggestion.text in selected,enabled=!disabled,onCheckedChange=null)
+                                Text(suggestion.text,color=colors.textBright,modifier=Modifier.padding(top=12.dp))
+                            }
+                            TextButton(onClick={explained=if(suggestion.text in explained)explained-suggestion.text else explained+suggestion.text},modifier=Modifier.semantics { contentDescription="למה ההצעה הזו?";stateDescription=if(suggestion.text in explained)"מורחב" else "מצומצם" }) { Text("?") }
+                        }
+                        if(suggestion.text in explained) Text(suggestion.rationale,color=colors.textBody,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(horizontal=12.dp))
+                    }
+                }
+                OutlinedButton(enabled=!disabled&&selected.isNotEmpty()&&draft.getValue(section).size+selected.size<=30,onClick={add(rows.filter { it.text in selected }.map { it.text });suggestions=null;selected=emptySet();explained=emptySet()}){Text("הוספת הנבחרות")}
             }
         }
     }

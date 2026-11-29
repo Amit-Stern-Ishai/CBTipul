@@ -23,9 +23,11 @@ import './diary-editor-window.css';
 import {ExposureHierarchyEditor} from './ExposureHierarchyEditor';
 import {CoreBeliefEditor} from './CoreBeliefEditor';
 import {ConceptualizationEditor} from './ConceptualizationEditor';
+import {ExposureAttempts} from './ExposureAttempts';
+import {DownwardArrowEditor} from './DownwardArrowEditor';
 import {PatientTimeline} from './PatientTimeline';
 
-const labels: Record<string,string> = {exposure_hierarchy:'מדרג חשיפות',core_belief:'ערעור אמונת יסוד',conceptualization:'המשגה',sessions:'פגישות',questionnaire:'שאלונים',diary_one:'יומן מחשבות 1',diary_two:'יומן מחשבות 2',diary_three:'יומן מחשבות 3'};
+const labels: Record<string,string> = {exposure_practice:'חשיפות',downward_arrow:'חץ אנכי',exposure_hierarchy:'מדרג חשיפות',core_belief:'ערעור אמונת יסוד',conceptualization:'המשגה',sessions:'פגישות',questionnaire:'שאלונים',diary_one:'יומן מחשבות 1',diary_two:'יומן מחשבות 2',diary_three:'יומן מחשבות 3'};
 export function NamesConsent({children}:{children:ReactNode}) {
   const {session,logout}=useAuth();
   return <ConsentBoundary account={session!.user.id} type="patient_name_storage" title={copy.nameTitle} description={copy.nameNotice} accept={copy.accept} decline={logout} declineLabel={copy.decline}>{children}</ConsentBoundary>;
@@ -42,7 +44,7 @@ export function PatientWorkspace({shared=false,onDraftState}:{shared?:boolean;on
   const namesReady=names.isSuccess;
   const name=namesReady?(names.data[canonical(patientId)] ?? 'מטופל/ת ללא שם'):(names.isError?'השם אינו זמין':'טוענים שם…');
   const path=shared?`/shared/${patientId}`:`/patients/${patientId}`;
-  const available=Object.entries(labels).filter(([key])=>!shared || key!=='sessions');
+  const available=Object.entries(labels).filter(([key])=>!shared || !['sessions','downward_arrow'].includes(key));
   const sharedName=location.state?.patient===patientId&&location.state?.account===account?location.state.name:'';
   const sharingState={patient:patientId,account,name:shared?sharedName:name};
   if (shared && (!patientId || !available.some(([key])=>key===section))) return <main className="pw-neutral">התצוגה אינה זמינה.</main>;
@@ -60,7 +62,7 @@ export function PatientWorkspace({shared=false,onDraftState}:{shared?:boolean;on
     </>}
     {patientId && (authorized.isPending?<Loading/>:authorized.isError?<ErrorBox error={authorized.error} retry={()=>void authorized.refetch()}/>:<>
       {!shared&&section==='overview'?<PatientTimeline key={`${account}:${patientId}`} patient={patientId} name={name} goal={directory.data?.find(p=>canonical(p.id)===canonical(patientId))?.formulation?.treatmentGoal} />:<div className="pw-clinical-layout"><nav className="pw-tabs" aria-label="כלים בתיק">{!shared&&<NavLink to={`${path}/overview`}>התיק הטיפולי</NavLink>}{available.map(([key,title])=><NavLink key={key} data-category={key==='sessions'?'session':key==='questionnaire'?'questionnaire':'diary'} to={`${path}/${key}`} state={shared?sharingState:undefined}>{key==='sessions'?<CalendarDays size={20}/>:key==='questionnaire'?<ClipboardList size={20}/>:<BookOpen size={20}/>} {title}</NavLink>)}</nav>
-      <div className="pw-clinical-content">{section==='exposure_hierarchy'?<ExposureHierarchyEditor key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='core_belief'?<CoreBeliefEditor key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='conceptualization'?<ConceptualizationEditor key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='sessions'&&!shared ? <PatientSessions key={`${account}:${patientId}`} patient={patientId}/> : available.some(([key])=>key===section) ? <Records key={`${account}:${patientId}:${section}:${shared}`} patient={patientId} type={section as WorksheetType} shared={shared} onDraftState={onDraftState}/> : <p>העמוד אינו זמין.</p>}</div></div>}
+      <div className="pw-clinical-content">{section==='exposure_practice'?<ExposureAttempts key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='downward_arrow'&&!shared?<DownwardArrowEditor key={`${account}:${patientId}`} patient={patientId}/>:section==='exposure_hierarchy'?<ExposureHierarchyEditor key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='core_belief'?<CoreBeliefEditor key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='conceptualization'?<ConceptualizationEditor key={`${account}:${patientId}:${shared}`} patient={patientId} shared={shared} onDraftState={onDraftState}/>:section==='sessions'&&!shared ? <PatientSessions key={`${account}:${patientId}`} patient={patientId}/> : available.some(([key])=>key===section) ? <Records key={`${account}:${patientId}:${section}:${shared}`} patient={patientId} type={section as WorksheetType} shared={shared} onDraftState={onDraftState}/> : <p>העמוד אינו זמין.</p>}</div></div>}
     </>)}
   </main>;
 }

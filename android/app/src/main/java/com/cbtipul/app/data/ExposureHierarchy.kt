@@ -43,13 +43,13 @@ class ExposureService(private val client:SupabaseClient) {
             throw ExposureFailure(when{status==409&&code=="revision_conflict"->ExposureFailure.Kind.Conflict;status==401||status==403->ExposureFailure.Kind.Access;else->ExposureFailure.Kind.Failed})
         }
     }
-    suspend fun enabled(patientId:String):Boolean {
-        val result=client.from("patient_assignments").select(Columns.raw("id")){ filter {eq("patient_id",patientId);eq("type","exposure_hierarchy");exact("cancelled_at",null)};limit(1) }
+    suspend fun enabled(patientId:String,practice:Boolean=false):Boolean {
+        val result=client.from("patient_assignments").select(Columns.raw("id")){ filter {eq("patient_id",patientId);eq("type",if(practice)"exposure_practice" else "exposure_hierarchy");exact("cancelled_at",null)};limit(1) }
         return Json.parseToJsonElement(result.data).jsonArray.isNotEmpty()
     }
-    suspend fun setEnabled(patientId:String,value:Boolean){
+    suspend fun setEnabled(patientId:String,value:Boolean,practice:Boolean=false){
         Entitlements.requireWrite()
-        client.postgrest.rpc("set_patient_exposure_hierarchy_enabled",buildJsonObject{put("p_patient_id",patientId);put("p_enabled",value)})
-        check(enabled(patientId)==value)
+        client.postgrest.rpc(if(practice)"set_patient_exposure_practice_enabled" else "set_patient_exposure_hierarchy_enabled",buildJsonObject{put("p_patient_id",patientId);put("p_enabled",value)})
+        check(enabled(patientId,practice)==value)
     }
 }

@@ -60,8 +60,9 @@ data class PatientAssignment(
     val cancelledAt: Date?,
 ) {
     val type: PatientAssignmentType? get() = PatientAssignmentType.fromRaw(typeValue)
+    val isExposurePractice: Boolean get() = typeValue == "exposure_practice"
     val isExposureHierarchy: Boolean get() = typeValue == "exposure_hierarchy"
-    val isOpen: Boolean get() = cancelledAt == null && (isExposureHierarchy || type == PatientAssignmentType.Questionnaire || completedAt == null)
+    val isOpen: Boolean get() = cancelledAt == null && (isExposurePractice || isExposureHierarchy || type == PatientAssignmentType.Questionnaire || completedAt == null)
 }
 
 @Serializable

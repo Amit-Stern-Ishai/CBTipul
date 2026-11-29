@@ -330,8 +330,9 @@ nonisolated struct PatientAssignment: Decodable, Sendable {
 
     var type: PatientAssignmentType? { PatientAssignmentType(rawValue: typeValue) }
 
+    var isExposurePractice: Bool { typeValue == "exposure_practice" }
     var isExposureHierarchy: Bool { typeValue == "exposure_hierarchy" }
-    var isOpen: Bool { cancelledAt == nil && (isExposureHierarchy || type == .questionnaire || completedAt == nil) }
+    var isOpen: Bool { cancelledAt == nil && (isExposurePractice || isExposureHierarchy || type == .questionnaire || completedAt == nil) }
 }
 
 

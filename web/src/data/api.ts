@@ -1,3 +1,4 @@
+import {decodeConceptSuggestions} from './concept-suggestions';
 import { clinicalSave, sameClinicalValue } from "./clinical-save";
 import { loadClinical } from "./clinical-load";
 import { supabase as db } from "./client";
@@ -520,8 +521,7 @@ export const api = {
       }catch{/* Never log clinical response bodies. */}
       throw new ApiError(code);
     }
-    if(!data||!Array.isArray(data.suggestions)||data.suggestions.length>4||!data.suggestions.every((v:unknown)=>typeof v==='string'&&v.trim()&&Array.from(v).length<=1500))throw new ApiError();
-    return [...new Set<string>(data.suggestions)];
+    return decodeConceptSuggestions(data);
   },
   async chat(id: Id, turns: Turn[]) {
     const done = await guard(true);

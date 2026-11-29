@@ -31,7 +31,7 @@ export function PatientTimeline({patient,name,goal}:{patient:string;name:string;
  const monthLabel=new Intl.DateTimeFormat('he',{month:'long',year:'numeric'}).format(month);
  const path=`/patients/${patient}`;
  const open=(section:string,id?:string)=>`${path}/${section}?${id?`entry=${encodeURIComponent(id)}`:'new=1'}`;
- function ActivityLinks(){return <nav className="pt-activity-links" aria-label="מסמכי פעילות"><Link to={`${path}/exposure_hierarchy`}>מדרג חשיפות</Link><Link to={`${path}/conceptualization`}>המשגה</Link><Link to={`${path}/core_belief`}>ערעור אמונת יסוד</Link></nav>;}
+ function ActivityLinks(){return <nav className="pt-activity-links" aria-label="מסמכי פעילות"><Link to={`${path}/exposure_practice`}>חשיפות</Link><Link to={`${path}/downward_arrow`}>חץ אנכי</Link><Link to={`${path}/exposure_hierarchy`}>מדרג חשיפות</Link><Link to={`${path}/conceptualization`}>המשגה</Link><Link to={`${path}/core_belief`}>ערעור אמונת יסוד</Link></nav>;}
  function Entry({entry,compact=false}:{entry:TimelineEntry;compact?:boolean}){
   const Icon=categories.find(([key])=>key===entry.kind)![2];
   const fullText=[entry.title,entry.day?date(entry.day):'ללא תאריך',entry.score?(entry.score.total===null?`${entry.score.answered}/${entry.score.count} · טרם הושלם`:`${entry.score.total} · ${entry.score.label}`):'',entry.kind==='session'?(entry.hasNotes?'סיכום':'ללא סיכום'):'',entry.flagged?'לתשומת לב: שאלה 9':''].filter(Boolean).join(' · ');

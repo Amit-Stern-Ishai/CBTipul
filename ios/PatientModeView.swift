@@ -17,6 +17,7 @@ struct PatientModeView: View {
 
     @State private var showConceptualization = false
     @State private var showCoreBelief = false
+    @State private var showPractice = false
     @State private var showExposure = false
     @State private var inboxFailed = false
     @State private var refreshingHome = false
@@ -125,6 +126,7 @@ struct PatientModeView: View {
                 }
             }
             .sheet(isPresented: $showConceptualization) { PatientConceptualizationView(patientID: appContext.current?.patientId?.uuidString, readOnly: true) }
+            .sheet(isPresented: $showPractice) { ExposureAttemptsView(patientID: nil) }
             .sheet(isPresented: $showExposure) { ExposureHierarchyView(patientID: nil) }
             .sheet(isPresented: $showCoreBelief) { CoreBeliefWorksheetView(patientID: appContext.current?.patientId?.uuidString, readOnly: true) }
             .sheet(isPresented: $isShowingMessages) {
@@ -384,6 +386,7 @@ struct PatientModeView: View {
                         compactToolRow(type, active: active)
                     }
                 }
+                if openAssignments.contains(where: { $0.isExposurePractice }) { Button("חשיפות") { showPractice = true } }
                 if openAssignments.contains(where: { $0.isExposureHierarchy }) {
                     Button { showExposure = true } label: { Label("מדרג חשיפות", systemImage: "list.number").frame(maxWidth: .infinity, alignment: .leading).padding(16) }.buttonStyle(.bordered)
                 }

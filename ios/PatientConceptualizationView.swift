@@ -3,6 +3,8 @@ import SwiftUI
 struct PatientConceptualizationView: View {
     let patientID: String?
     var readOnly = false
+    var initialCoreBelief: String? = nil
+    @State private var imported = false
     @Environment(AuthManager.self) private var auth
     @Environment(\.dismiss) private var dismiss
     @State private var record: ConceptRecord?
@@ -17,6 +19,7 @@ struct PatientConceptualizationView: View {
     @State private var error: String?
     @State private var discard = false
     @State private var reload = false
+    @State private var coreBeliefHelp = false
     private var dirty: Bool { loaded && draft != (record?.document ?? ConceptDocument()) }
     private var canWrite: Bool { !readOnly && auth.isTherapistAuthenticated && EntitlementState.shared.canWrite }
     var body: some View {
@@ -76,14 +79,25 @@ struct PatientConceptualizationView: View {
     }
     private func sectionView(_ section: ConceptSection) -> some View {
         Group {
-            if editing && !readOnly {
+            if editing && !readOnly && section != .core_beliefs {
                 ConceptSuggestionsView(patientID: patientID, section: section, draft: draft, disabled: busy || !canWrite, add: { values in
                     for value in values where draft[section].count < 30 && !draft[section].contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines) == value.trimmingCharacters(in: .whitespacesAndNewlines) }) { draft[section].append(value) }
                     message = nil
                 }) { statements(section) }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(section.title).font(BrandTypography.headline).foregroundStyle(Theme.textBright)
+                    HStack {
+                        Text(section.title).font(BrandTypography.headline).foregroundStyle(Theme.textBright)
+                        Spacer()
+                        if editing && !readOnly && section == .core_beliefs {
+                            Button { coreBeliefHelp.toggle() } label: { Text("?").frame(width: 44, height: 44) }
+                                .buttonStyle(.plain).accessibilityLabel("איך קובעים אמונת יסוד?")
+                                .accessibilityValue(coreBeliefHelp ? "מורחב" : "מצומצם")
+                        }
+                    }
+                    if editing && !readOnly && section == .core_beliefs && coreBeliefHelp {
+                        Text("אמונת היסוד צריכה להיקבע על ידי המטפל/ת. אפשר להיעזר ב״חץ אנכי״ או ב״תשאול סוקרטי״.").font(BrandTypography.footnote).foregroundStyle(Theme.textBody)
+                    }
                     statements(section)
                 }
             }
@@ -130,6 +144,14 @@ struct PatientConceptualizationView: View {
                 // Published reads must still belong to the linked patient that opened this screen.
                 guard patientID == nil || result.patient_id.lowercased() == patientID?.lowercased() else { throw ConceptFailure.access }
                 record = result; draft = result.document ?? ConceptDocument(); loaded = true; conflict = false; editing = false
+                if action == "load_draft", !readOnly, !imported, let initialCoreBelief {
+                    imported = true
+                    let text = initialCoreBelief.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty && !draft.core_beliefs.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines) == text }) {
+                        if draft.core_beliefs.count < 30 { draft.core_beliefs.append(text) } else { self.error = "אמונת היסוד לא נוספה: אפשר לשמור עד 30 משפטים." }
+                    }
+                    editing = true
+                }
                 message = action == "save" ? "ההמשגה נשמרה" : action == "publish" ? "ההמשגה נשלחה למטופל/ת" : nil
             } catch {
                 guard owner == auth.currentUserId else { return }

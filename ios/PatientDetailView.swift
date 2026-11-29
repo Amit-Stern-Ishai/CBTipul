@@ -33,6 +33,7 @@ struct PatientDetailView: View {
     @ScaledMetric(relativeTo: .title2) private var patientNameSize = 24.0
     @State private var headerBottom: CGFloat = 340
     @State private var showConceptualization = false
+    @State private var showDownwardArrow = false
     @State private var showCoreBelief = false
     @State private var showExposure = false
     @State private var recordRoute: RecordRoute?
@@ -258,6 +259,7 @@ struct PatientDetailView: View {
 
     var body: some View {
         patientScreenContent
+        .sheet(isPresented: $showDownwardArrow) { DownwardArrowView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showConceptualization) { PatientConceptualizationView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showExposure) { ExposureHierarchyView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showCoreBelief) { CoreBeliefWorksheetView(patientID: patient.id.queryValue) }
@@ -819,6 +821,7 @@ struct PatientDetailView: View {
     }
 
     @ViewBuilder private var recordActions: some View {
+        Button { showDownwardArrow = true } label: { recordLabel("arrow.down", "חץ אנכי") }.disabled(store.isDemoMode)
         Button { showConceptualization = true } label: { recordLabel("list.bullet.rectangle", "המשגה") }.disabled(store.isDemoMode)
         Button { showExposure = true } label: { recordLabel("list.number", "מדרג חשיפות") }.disabled(store.isDemoMode)
         Button { showCoreBelief = true } label: { recordLabel("list.bullet.rectangle", "ערעור אמונת יסוד") }.disabled(store.isDemoMode)
@@ -1066,7 +1069,7 @@ struct PatientDetailView: View {
     private var sendOptionsSheet: some View {
         NavigationStack {
             List {
-                if !store.isDemoMode, let id = patient.id.uuidValue { ExposureAccessRow(patientID: id, connected: connectionState == .connected) }
+                if !store.isDemoMode, let id = patient.id.uuidValue { ExposureAccessRow(patientID: id, connected: connectionState == .connected); ExposureAccessRow(patientID: id, connected: connectionState == .connected, practice: true) }
                 if appContext.loadError != nil {
                     Text("לא ניתן לבדוק כרגע את ההרשאות.")
                     Button(L10n.retry) { Task { _ = try? await appContext.getCurrentAppContext(); await refreshConnectionState() } }

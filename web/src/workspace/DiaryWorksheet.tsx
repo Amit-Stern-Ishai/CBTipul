@@ -279,7 +279,7 @@ export function FeelingPicker({
   );
 }
 
-function ThinkingErrorPicker({
+export function ThinkingErrorPicker({
   value,
   disabled,
   onChange,

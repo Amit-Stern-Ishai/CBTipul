@@ -11,9 +11,18 @@ struct ConceptSuggestionsTests {
    let doc=json["document"] as! [String:[String]];#expect(doc.count==5);#expect(doc["core_beliefs"]==["unsaved"])
   }
  }
+ @Test func objectContract() throws {
+  let data=Data(#"{"suggestions":[{"text":"a","rationale":"why a"},{"text":"b","rationale":"why b"}]}"#.utf8)
+  let values=try JSONDecoder().decode(ConceptSuggestionsResponse.self,from:data).validated()
+  #expect(values.map(\.rationale)==["why a","why b"])
+  var doc=ConceptDocument();doc.core_beliefs=values.map(\.text)
+  let encoded=String(data:try JSONEncoder().encode(doc),encoding:.utf8)!
+  #expect(!encoded.contains("rationale"));#expect(!encoded.contains("why a"))
+  #expect(throws:(any Error).self){try JSONDecoder().decode(ConceptSuggestionsResponse.self,from:Data(#"{"suggestions":["old"]}"#.utf8))}
+ }
  @Test func responses() throws {
   #expect(try ConceptSuggestionsResponse(suggestions:[]).validated().isEmpty)
-  #expect(try ConceptSuggestionsResponse(suggestions:["a","a"]).validated()==["a"])
-  #expect(throws:(any Error).self){try ConceptSuggestionsResponse(suggestions:Array(repeating:"a",count:5)).validated()}
+  #expect(try ConceptSuggestionsResponse(suggestions:[ConceptSuggestion(text:"a",rationale:"first"),ConceptSuggestion(text:"a",rationale:"second")]).validated()==[ConceptSuggestion(text:"a",rationale:"first")])
+  #expect(throws:(any Error).self){try ConceptSuggestionsResponse(suggestions:Array(repeating:ConceptSuggestion(text:"a",rationale:"why"),count:5)).validated()}
  }
 }

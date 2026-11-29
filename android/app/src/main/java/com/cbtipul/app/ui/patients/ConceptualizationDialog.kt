@@ -22,12 +22,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun ConceptualizationDialog(app: CbTipulApp, patientId: String, readOnly: Boolean = false, onDismiss: () -> Unit) {
+fun ConceptualizationDialog(app: CbTipulApp, patientId: String, readOnly: Boolean = false, initialCoreBelief: String? = null, onDismiss: () -> Unit) {
     val owner = remember(patientId) { app.authRepository.currentUserId() }
     val session by app.authRepository.session.collectAsStateWithLifecycle(initialValue = AuthSession.Loading)
     val entitlement by Entitlements.state.collectAsStateWithLifecycle()
     val service = remember { PatientConceptualization(app.authRepository.supabaseClient) }
     val scope = rememberCoroutineScope()
+    var imported by remember(owner,patientId) { mutableStateOf(false) }
+    var coreBeliefHelp by remember(owner,patientId) { mutableStateOf(false) }
     var record by remember(owner, patientId) { mutableStateOf<ConceptRecord?>(null) }
     var draft by remember(owner, patientId) { mutableStateOf(emptyConcept()) }
     var backup by remember(owner, patientId) { mutableStateOf<ConceptDocument?>(null) }
@@ -53,6 +55,11 @@ fun ConceptualizationDialog(app: CbTipulApp, patientId: String, readOnly: Boolea
                 if (owner != app.authRepository.currentUserId()) return@launch
                 if (!result.patientId.equals(patientId, true)) throw ConceptFailure(ConceptFailure.Kind.Access)
                 record = result; draft = result.document ?: emptyConcept(); loaded = true; conflict = false; editing = false
+                if(action=="load_draft"&&!readOnly&&!imported&&initialCoreBelief!=null){
+                    imported=true;val text=initialCoreBelief.trim();val values=draft.getValue(ConceptSection.Core)
+                    if(text.isNotEmpty()&&values.none{it.trim()==text}){if(values.size<30)draft=draft+(ConceptSection.Core to (values+text))else error="אמונת היסוד לא נוספה: אפשר לשמור עד 30 משפטים."}
+                    editing=true
+                }
                 message = when(action) { "save" -> "ההמשגה נשמרה"; "publish" -> "ההמשגה נשלחה למטופל/ת"; else -> null }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -85,7 +92,11 @@ fun ConceptualizationDialog(app: CbTipulApp, patientId: String, readOnly: Boolea
                         if(loaded && (!readOnly || record?.document != null)) ConceptSection.entries.filter { editing || draft.getValue(it).isNotEmpty() }.forEach { section ->
                             Card(colors = CardDefaults.cardColors(containerColor = colors.surface), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(section.title, style = MaterialTheme.typography.titleMedium, color = colors.textBright)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text(section.title, style = MaterialTheme.typography.titleMedium, color = colors.textBright, modifier=Modifier.weight(1f))
+                                        if(editing && !readOnly && section==ConceptSection.Core) TextButton(onClick={coreBeliefHelp=!coreBeliefHelp},modifier=Modifier.semantics { contentDescription="איך קובעים אמונת יסוד?";stateDescription=if(coreBeliefHelp)"מורחב" else "מצומצם" }) { Text("?") }
+                                    }
+                                    if(editing && !readOnly && section==ConceptSection.Core && coreBeliefHelp) Text("אמונת היסוד צריכה להיקבע על ידי המטפל/ת. אפשר להיעזר ב״חץ אנכי״ או ב״תשאול סוקרטי״.",color=colors.textBody,style=MaterialTheme.typography.bodySmall)
                                     draft.getValue(section).forEachIndexed { index, text ->
                                         if(readOnly || !editing) SelectionContainer { Text("${index+1}. $text", color = colors.textBody) }
                                         else {
@@ -93,7 +104,7 @@ fun ConceptualizationDialog(app: CbTipulApp, patientId: String, readOnly: Boolea
                                             TextButton(enabled = !busy && canWrite, onClick = { draft = draft + (section to draft.getValue(section).filterIndexed { i, _ -> i != index }) }) { Text("הסרת משפט ${index+1}") }
                                         }
                                     }
-                                    if(editing && !readOnly) key(owner,patientId,section) { ConceptSuggestionsControl(app,patientId,section,draft,busy || !canWrite) { values -> draft=draft+(section to ConceptSuggestions.append(draft.getValue(section),values));message=null } }
+                                    if(editing && !readOnly && section!=ConceptSection.Core) key(owner,patientId,section) { ConceptSuggestionsControl(app,patientId,section,draft,busy || !canWrite) { values -> draft=draft+(section to ConceptSuggestions.append(draft.getValue(section),values));message=null } }
                                     if(draft.getValue(section).isEmpty()) Text("אין עדיין משפטים", color = colors.textBody)
                                     if(editing && !readOnly) TextButton(enabled = !busy && canWrite && draft.getValue(section).size < 30, onClick = { draft = draft + (section to (draft.getValue(section) + "")) }) { Text("הוספת משפט") }
                                 }
