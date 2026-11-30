@@ -18,6 +18,22 @@ struct ExposureHierarchyTests {
   #expect(body["patient_id"] == nil);#expect(body["expected_revision"] == .null)
   #expect(try ExposureRequest.body(action:"load",patientID:"p",revision:nil,document:ExposureDocument())["patient_id"] == .string("p"))
  }
+ @Test func saveUsesCanonicalUUIDsAndPreservesRatings() throws {
+  let id = UUID(uuidString: "ABCDEFAB-CDEF-4ABC-8DEF-ABCDEFABCDEF")!
+  let document = ExposureDocument(items: [ExposureItem(id: id, situation: "מצב לבדיקה", difficulty: 41), ExposureItem(situation: "לא דורג", difficulty: nil), ExposureItem(situation: "אפס", difficulty: 0)])
+  let body = try ExposureRequest.body(action: "save", patientID: id.uuidString, revision: nil, document: document)
+  #expect(body["patient_id"] == .string(id.uuidString.lowercased()))
+  let data = try JSONEncoder().encode(body["document"]!)
+  let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+  let items = json["items"] as! [[String: Any]]
+  let pattern = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  for item in items { #expect((item["id"] as! String).range(of: pattern, options: .regularExpression) != nil) }
+  #expect(items[0]["difficulty"] as? Int == 41)
+  #expect(items[1]["difficulty"] is NSNull)
+  #expect(items[2]["difficulty"] as? Int == 0)
+  #expect(try JSONDecoder().decode(ExposureDocument.self, from: data) == document)
+  #expect(body["expected_revision"] == .null)
+ }
  @Test func ongoingAssignmentRecognized() {
   let row=PatientAssignment(id:UUID(),patientId:UUID(),therapistId:nil,sessionId:nil,typeValue:"exposure_hierarchy",createdAt:Date(),completedAt:Date(),cancelledAt:nil)
   #expect(row.isExposureHierarchy);#expect(row.isOpen)

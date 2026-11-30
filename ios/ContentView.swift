@@ -85,6 +85,7 @@ struct MyApp: App {
             AppVersionGateView {
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["CBTIPUL_NAME_SYNC_TESTS"] == "1" { Color.clear }
+                else if ProcessInfo.processInfo.arguments.contains("-ExposureProgressReview") { ExposureProgressPreview(patientMode:ProcessInfo.processInfo.arguments.contains("-PatientPreview"),state:ProcessInfo.processInfo.environment["EXPOSURE_STATE"] ?? "practices",stage:ProcessInfo.processInfo.environment["EXPOSURE_STAGE"]) }
                 else if ProcessInfo.processInfo.arguments.contains("-ExposurePracticeReview") { ExposureAttemptsView(patientID: "11111111-1111-4111-8111-111111111111") }
                 else if ProcessInfo.processInfo.arguments.contains("-ExposureHierarchyReview") { ExposureHierarchyView(patientID: "11111111-1111-4111-8111-111111111111") }
                 else if ProcessInfo.processInfo.arguments.contains("-PatientHomeDesignReview") { PatientModeView().id(auth.currentUserId) }

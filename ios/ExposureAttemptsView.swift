@@ -2,6 +2,9 @@ import SwiftUI
 
 @MainActor struct ExposureAttemptsView: View {
  let patientID: String?
+ var stagePreview:PracticeRecord?=nil
+ var stagePart="before"
+ var onStageSave:((PracticeRecord)->Void)?=nil
  @Environment(AuthManager.self) private var auth
  @Environment(\.dismiss) private var dismiss
  @Environment(\.scenePhase) private var phase
@@ -28,7 +31,7 @@ import SwiftUI
  private struct PracticeDraft { let situation: PracticeSituation; let before: PracticeBefore; let after: PracticeAfter }
  private var review: Bool {
 #if DEBUG
- ProcessInfo.processInfo.arguments.contains("-ExposurePracticeReview")
+ stagePreview != nil || ProcessInfo.processInfo.arguments.contains("-ExposurePracticeReview")
 #else
  false
 #endif
@@ -44,14 +47,14 @@ import SwiftUI
    .toolbar {
     ToolbarItem(placement: .cancellationAction) { Button("סגירה") { ask("close") }.disabled(busy) }
     ToolbarItemGroup(placement: .primaryAction) {
-     if id != nil { Button("היסטוריה") { ask("history") }.disabled(busy) }
-     if canWrite && !denied { Button("ניסיון חדש") { ask("new") }.disabled(busy) }
+     if id != nil && stagePreview == nil { Button("היסטוריה") { ask("history") }.disabled(busy) }
+     if canWrite && !denied && stagePreview == nil { Button("ניסיון חדש") { ask("new") }.disabled(busy) }
     }
     ToolbarItem(placement: .bottomBar) { if id != nil && !loadingRecord && !denied && canWrite { Button(editing ? "ביטול עריכה" : "עריכה") { if editing { ask("cancel") } else { editing = true } }.disabled(busy) } }
    }
    .confirmationDialog("יש שינויים שלא נשמרו. לצאת בלי לשמור?", isPresented: confirming, titleVisibility: .visible) { confirmationActions }
   }.environment(\.layoutDirection,.rightToLeft).interactiveDismissDisabled(dirty || uncertain || busy)
-  .task { active = true; run("list") }.onDisappear { active = false }
+  .task { active = true; run(stagePreview == nil ? "list" : "load") }.onDisappear { active = false }
   .onChange(of: auth.currentUserId) { _,_ in active = false; rows = []; record = nil; dismiss() }
   .onChange(of: phase) { _,p in if p == .active && patientID == nil && !busy { run("access") } }
   .onChange(of: feelings) { _,value in before.feelings = value.map { DiaryFeeling(name:$0.name,intensity:$0.intensity ?? 80) } }
@@ -86,9 +89,9 @@ import SwiftUI
  }
  private var partPicker: some View {
   Picker("חלקי החשיפה", selection: Binding<String>(get: { part }, set: { value in ask(value) })) {
-   Text("המצב").tag("situation")
-   Text("לפני").tag("before")
-   Text("אחרי").tag("after")
+   if stagePreview == nil { Text("המצב").tag("situation") }
+   if stagePreview == nil || stagePart == "before" { Text("לפני").tag("before") }
+   if stagePreview == nil || stagePart == "after" { Text("אחרי").tag("after") }
   }.pickerStyle(.segmented)
  }
  private func historyRow(_ row: PracticeRecord) -> some View {
@@ -154,10 +157,10 @@ import SwiftUI
  private func run(_ action:String) {
 #if DEBUG
   if review {
-   let sample = PracticeRecord(id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",patient_id:"11111111-1111-4111-8111-111111111111",created_at:"2026-11-29T10:00:00Z",updated_at:"2026-11-29T10:00:00Z",situation:PracticeSituation(text:"לשאול שאלה קצרה בקבוצה — דוגמה",hierarchy_item_id:nil),before:PracticeBefore(date:nil,automatic_thoughts:["אולי לא יבינו את השאלה שלי"],feelings:[DiaryFeeling(name:"חשש",intensity:0)],thinking_errors:[],alternative_thoughts:["מותר לשאול גם אם הניסוח אינו מושלם"],rational_response:"אפשר לעצור ולנסח שוב",behavioral_goal:"לשאול שאלה אחת"),after:nil,situation_revision:"s",before_revision:"b",after_revision:nil)
+   let sample = stagePreview ?? PracticeRecord(id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",patient_id:"11111111-1111-4111-8111-111111111111",created_at:"2026-11-29T10:00:00Z",updated_at:"2026-11-29T10:00:00Z",situation:PracticeSituation(text:"לשאול שאלה קצרה בקבוצה — דוגמה",hierarchy_item_id:nil),before:PracticeBefore(date:nil,automatic_thoughts:["אולי לא יבינו את השאלה שלי"],feelings:[DiaryFeeling(name:"חשש",intensity:0)],thinking_errors:[],alternative_thoughts:["מותר לשאול גם אם הניסוח אינו מושלם"],rational_response:"אפשר לעצור ולנסח שוב",behavioral_goal:"לשאול שאלה אחת"),after:nil,situation_revision:"s",before_revision:"b",after_revision:nil)
    if action == "list" { rows = [sample] }
-   else if action == "load" { accept(sample); part = "before" }
-   else if action.hasPrefix("save_") { let r = PracticeRecord(id:id ?? sample.id,patient_id:sample.patient_id,created_at:sample.created_at,updated_at:sample.updated_at,situation:situation,before:part == "before" ? before : record?.before,after:part == "after" ? after : record?.after,situation_revision:"s2",before_revision:part == "before" ? "b2" : record?.before_revision,after_revision:part == "after" ? "a2" : record?.after_revision); accept(r) }
+   else if action == "load" { accept(sample); part = stagePreview == nil ? "before" : stagePart;if stagePreview != nil { editing=true } }
+   else if action.hasPrefix("save_") { let r = PracticeRecord(id:id ?? sample.id,patient_id:sample.patient_id,created_at:sample.created_at,updated_at:sample.updated_at,situation:situation,before:part == "before" ? before : record?.before,after:part == "after" ? after : record?.after,situation_revision:"s2",before_revision:part == "before" ? "b2" : record?.before_revision,after_revision:part == "after" ? "a2" : record?.after_revision); accept(r);onStageSave?(r) }
    return
   }
 #endif

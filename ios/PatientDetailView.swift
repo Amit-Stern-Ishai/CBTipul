@@ -36,6 +36,7 @@ struct PatientDetailView: View {
     @State private var showDownwardArrow = false
     @State private var showCoreBelief = false
     @State private var showExposure = false
+    @State private var showExposurePractice = false
     @State private var recordRoute: RecordRoute?
     @State private var journeyRoute: PatientJourneyRoute?
     @State private var newSession: Session?
@@ -262,6 +263,7 @@ struct PatientDetailView: View {
         .sheet(isPresented: $showDownwardArrow) { DownwardArrowView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showConceptualization) { PatientConceptualizationView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showExposure) { ExposureHierarchyView(patientID: patient.id.queryValue) }
+        .sheet(isPresented: $showExposurePractice) { ExposureAttemptsView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showCoreBelief) { CoreBeliefWorksheetView(patientID: patient.id.queryValue) }
         .navigationDestination(item: $recordRoute) { route in
             switch route {
@@ -824,6 +826,9 @@ struct PatientDetailView: View {
         Button { showDownwardArrow = true } label: { recordLabel("arrow.down", "חץ אנכי") }.disabled(store.isDemoMode)
         Button { showConceptualization = true } label: { recordLabel("list.bullet.rectangle", "המשגה") }.disabled(store.isDemoMode)
         Button { showExposure = true } label: { recordLabel("list.number", "מדרג חשיפות") }.disabled(store.isDemoMode)
+        Button { showExposurePractice = true } label: { recordLabel("arrow.left.arrow.right", "חשיפות – לפני ואחרי") }
+            .disabled(store.isDemoMode)
+            .accessibilityIdentifier("patient.exposurePractice")
         Button { showCoreBelief = true } label: { recordLabel("list.bullet.rectangle", "ערעור אמונת יסוד") }.disabled(store.isDemoMode)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
                                 count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 4) {

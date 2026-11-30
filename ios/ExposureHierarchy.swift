@@ -8,7 +8,8 @@ struct ExposureItem: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey { case id, situation, difficulty }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(id, forKey: .id); try c.encode(situation, forKey: .situation)
+        // The endpoint validates canonical lowercase UUID strings.
+        try c.encode(id.uuidString.lowercased(), forKey: .id); try c.encode(situation, forKey: .situation)
         if let difficulty { try c.encode(difficulty, forKey: .difficulty) } else { try c.encodeNil(forKey: .difficulty) }
     }
 }
@@ -28,7 +29,7 @@ enum ExposureRequest {
     static func body(action: String, patientID: String?, revision: String?, document: ExposureDocument) throws -> [String: AnyJSON] {
         guard ["load", "save"].contains(action) else { throw ExposureFailure.invalid }
         var body: [String: AnyJSON] = ["action": .string(action)]
-        if let patientID { body["patient_id"] = .string(patientID) }
+        if let patientID { body["patient_id"] = .string(patientID.lowercased()) }
         if action == "save" { guard document.isValid else { throw ExposureFailure.invalid }; body["expected_revision"] = revision.map(AnyJSON.string) ?? .null; body["document"] = try JSONDecoder().decode(AnyJSON.self, from: JSONEncoder().encode(document)) }
         return body
     }

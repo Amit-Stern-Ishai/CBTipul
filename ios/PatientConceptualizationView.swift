@@ -51,8 +51,11 @@ struct PatientConceptualizationView: View {
                         }
                     }
                     if let message { Text(message).foregroundStyle(Theme.textBright).accessibilityAddTraits(.updatesFrequently) }
-                }.padding(20)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .themedScreen()
             .navigationTitle("המשגה")
             .navigationBarTitleDisplayMode(.inline)

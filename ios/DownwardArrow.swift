@@ -15,8 +15,8 @@ struct ArrowList: Decodable { let worksheets: [ArrowMetadata] }
 enum ArrowRequest {
     static func body(action: String, patient: String, id: String? = nil, revision: String? = nil, document: ArrowDocument? = nil) throws -> [String: AnyJSON] {
         guard ["list", "load", "save"].contains(action) else { throw ConceptFailure.invalid }
-        var body: [String: AnyJSON] = ["action": .string(action), "patient_id": .string(patient)]
-        if action != "list" { guard let id else { throw ConceptFailure.invalid }; body["id"] = .string(id) }
+        var body: [String: AnyJSON] = ["action": .string(action), "patient_id": .string(patient.lowercased())]
+        if action != "list" { guard let id else { throw ConceptFailure.invalid }; body["id"] = .string(id.lowercased()) }
         if action == "save" { guard let document, document.isValid else { throw ConceptFailure.invalid }; body["expected_revision"] = revision.map(AnyJSON.string) ?? .null; body["document"] = document.json }
         return body
     }

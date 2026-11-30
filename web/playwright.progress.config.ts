@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./tests',testMatch:'exposure-progress.spec.ts',workers:1,use:{baseURL:'http://127.0.0.1:4176',channel:'chrome',headless:true},webServer:{command:'npm run dev -- --port 4176',url:'http://127.0.0.1:4176',reuseExistingServer:false,env:{VITE_SUPABASE_URL:'https://fixture-cbtipul.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'synthetic-public-key'}},reporter:'list'});

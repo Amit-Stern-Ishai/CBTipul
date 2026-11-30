@@ -1,0 +1,206 @@
+[
+  {
+    "id": "treatment_consent",
+    "label": "הסכמה לטיפול",
+    "section": "פתיחה והסכמה",
+    "manual": true
+  },
+  {
+    "id": "referral_source",
+    "label": "גורם מפנה",
+    "section": "פרטים ורקע",
+    "manual": false
+  },
+  {
+    "id": "occupation",
+    "label": "עיסוק",
+    "section": "פרטים ורקע",
+    "manual": false
+  },
+  {
+    "id": "family_background",
+    "label": "רקע משפחתי",
+    "section": "פרטים ורקע",
+    "manual": false
+  },
+  {
+    "id": "developmental_history",
+    "label": "היסטוריה אישית והתפתחותית",
+    "section": "פרטים ורקע",
+    "manual": false
+  },
+  {
+    "id": "relationship_history",
+    "label": "היסטוריה זוגית ומשפחתית",
+    "section": "פרטים ורקע",
+    "manual": false
+  },
+  {
+    "id": "significant_events",
+    "label": "אירועים משמעותיים",
+    "section": "פרטים ורקע",
+    "manual": false
+  },
+  {
+    "id": "reason_now",
+    "label": "מה הביא אותך לטיפול דווקא עכשיו?",
+    "section": "סיבת הפנייה",
+    "manual": false
+  },
+  {
+    "id": "daily_impact",
+    "label": "איך הקושי משפיע על היום־יום ועל הקשרים?",
+    "section": "סיבת הפנייה",
+    "manual": false
+  },
+  {
+    "id": "if_unchanged",
+    "label": "מה צפוי אם המצב יישאר כפי שהוא?",
+    "section": "סיבת הפנייה",
+    "manual": false
+  },
+  {
+    "id": "readiness_for_change",
+    "label": "מה מידת הנכונות לשינוי?",
+    "section": "סיבת הפנייה",
+    "manual": false
+  },
+  {
+    "id": "desired_change",
+    "label": "מה היית רוצה שייראה אחרת?",
+    "section": "סיבת הפנייה",
+    "manual": false
+  },
+  {
+    "id": "patient_words",
+    "label": "סיבת הפנייה במילות המטופל/ת",
+    "section": "סיבת הפנייה",
+    "manual": true
+  },
+  {
+    "id": "what",
+    "label": "מה הקושי?",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "where",
+    "label": "איפה הוא מופיע?",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "with_whom",
+    "label": "עם מי הוא מחמיר או קל יותר?",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "when",
+    "label": "מתי הוא מופיע?",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "recent_triggers",
+    "label": "טריגרים מהתקופה האחרונה",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "past_triggers",
+    "label": "טריגרים מהעבר",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "physical_responses",
+    "label": "תחושות גופניות",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "behavioral_responses",
+    "label": "תגובות והתנהגויות",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "related_thoughts",
+    "label": "מחשבות הקשורות לקושי",
+    "section": "הבנת הקושי",
+    "manual": false
+  },
+  {
+    "id": "treatment_history",
+    "label": "טיפולים קודמים או נוכחיים ואשפוזים",
+    "section": "טיפול קודם ובריאות",
+    "manual": false
+  },
+  {
+    "id": "medication",
+    "label": "טיפול תרופתי",
+    "section": "טיפול קודם ובריאות",
+    "manual": false
+  },
+  {
+    "id": "substance_use",
+    "label": "שימוש בחומרים ותדירות",
+    "section": "טיפול קודם ובריאות",
+    "manual": false
+  },
+  {
+    "id": "health_background",
+    "label": "רקע בריאותי גופני ונפשי",
+    "section": "טיפול קודם ובריאות",
+    "manual": false
+  },
+  {
+    "id": "risk_to_self",
+    "label": "מסוכנות לעצמי",
+    "section": "הערכת מסוכנות",
+    "manual": true
+  },
+  {
+    "id": "risk_to_others",
+    "label": "מסוכנות לאחרים",
+    "section": "הערכת מסוכנות",
+    "manual": true
+  },
+  {
+    "id": "suicidal_thoughts",
+    "label": "מחשבות אובדניות בעבר או בהווה",
+    "section": "הערכת מסוכנות",
+    "manual": true
+  },
+  {
+    "id": "suicidal_intent_or_plan",
+    "label": "כוונה או תכנית",
+    "section": "הערכת מסוכנות",
+    "manual": true
+  },
+  {
+    "id": "strengths_and_resources",
+    "label": "כוחות, תמיכה ומשאבים",
+    "section": "כוחות, מטרות וסיכום",
+    "manual": false
+  },
+  {
+    "id": "treatment_goals",
+    "label": "מטרות הטיפול",
+    "section": "כוחות, מטרות וסיכום",
+    "manual": false
+  },
+  {
+    "id": "intake_summary",
+    "label": "סיכום ושיקוף",
+    "section": "כוחות, מטרות וסיכום",
+    "manual": false
+  },
+  {
+    "id": "treatment_expectations",
+    "label": "תיאום ציפיות ומסגרת הטיפול",
+    "section": "כוחות, מטרות וסיכום",
+    "manual": false
+  }
+]

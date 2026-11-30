@@ -6,7 +6,7 @@ struct PracticeSituation: Codable, Equatable {
  var hierarchy_item_id: String? = nil
  var json: AnyJSON { .object([
  "text": .string(text),
- "hierarchy_item_id": hierarchy_item_id.map(AnyJSON.string) ?? .null,
+ "hierarchy_item_id": hierarchy_item_id.map { .string($0.lowercased()) } ?? .null,
 ]) }
 }
 struct PracticeBefore: Codable, Equatable {
@@ -57,9 +57,9 @@ enum PracticeFailure: Error { case conflict, hierarchy, access, failed }
 enum PracticeRequest {
  static func body(_ action: String, patient: String?, id: String? = nil, revision: String? = nil, document: AnyJSON? = nil, cursor: PracticeCursor? = nil) -> [String: AnyJSON] {
   var b: [String: AnyJSON] = ["action": .string(action)]
-  if let patient { b["patient_id"] = .string(patient) }; if let id { b["attempt_id"] = .string(id) }
+  if let patient { b["patient_id"] = .string(patient.lowercased()) }; if let id { b["attempt_id"] = .string(id.lowercased()) }
   if action.hasPrefix("save_") { b["expected_revision"] = revision.map(AnyJSON.string) ?? .null; b["document"] = document }
-  if let cursor { b["cursor"] = .object(["id": .string(cursor.id), "created_at": .string(cursor.created_at)]) }; return b
+  if let cursor { b["cursor"] = .object(["id": .string(cursor.id.lowercased()), "created_at": .string(cursor.created_at)]) }; return b
  }
  @MainActor static func call<T: Decodable>(_ client: SupabaseClient, _ body: [String: AnyJSON]) async throws -> T {
   guard let owner = client.auth.currentUser?.id else { throw PracticeFailure.access }
