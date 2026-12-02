@@ -5,7 +5,7 @@ const f=vi.hoisted(()=>({from:vi.fn(),invoke:vi.fn(),guard:vi.fn(),rows:vi.fn(),
 vi.mock('./client',()=>({supabase:{from:f.from,functions:{invoke:f.invoke}}}));
 vi.mock('./api',()=>({ApiError:class extends Error{constructor(public code:string){super(code);}},guard:f.guard,rows:f.rows,workspaceAccount:()=> 'account',workspaceClinicalAnonymizer:async()=>f.anonymize}));
 vi.mock('./consent',()=>({consents:{require:f.require,refuse:f.refuse}}));
-import {columns,decodeNamePage,editableContent,patientNames,savePatientName,recordHistory,saveRecord,savePatientSession,writeRecord} from './patient-workspace';
+import {columns,decodeNamePage,editableContent,patientDirectory,patientNames,savePatientName,recordHistory,saveRecord,savePatientSession,writeRecord} from './patient-workspace';
 import {createWorksheet,type WorksheetType} from '../workspace/model';
 function complete(type:WorksheetType){const x=createWorksheet(type);x.data=type==='questionnaire'?{gad7_answers:Array(7).fill(0),phq9_answers:Array(9).fill(0),interference_level:0}:{[type==='diary_three'?'situation':'event']:'שם סינתטי — בדיוק!',automatic_thoughts:type==='diary_three'?[{text:'מחשבה',beliefBefore:80,beliefAfter:20}]:['מחשבה'],feelings:type==='diary_three'?[{name:'עצב',intensityBefore:80,intensityAfter:20}]:[{name:'עצב',intensity:80}],thinking_errors:[],alternative_thoughts:type==='diary_three'?[{text:'חלופה',belief:70}]:['חלופה'],behaviour:'פעולה',physical_symptoms:''};return x;}
 function database(result:unknown={data:{id:'entry',patient_id:'patient'},error:null}){const chain={update:vi.fn(),insert:vi.fn(),eq:vi.fn(),select:vi.fn(),single:vi.fn().mockResolvedValue(result)};for(const k of ['update','insert','eq','select'] as const)chain[k].mockReturnValue(chain);f.from.mockReturnValue(chain);return chain;}
@@ -60,3 +60,35 @@ it.each([{data:null,error:{code:'failure'}},{data:{patient_id:'wrong',revision:'
  f.invoke.mockReset();f.invoke.mockResolvedValueOnce({data:{names:[{patient_id:'abc',name:null,revision:'0',updated_at:null}],next_after:null},error:null}).mockResolvedValueOnce(response);
  await expect(savePatientName('account','abc','synthetic')).rejects.toThrow();
 });
+
+ describe('inline directory names',()=>{
+ const row=(id:string,fields:Record<string,unknown>={})=>({id,_version:'v',active:true,formulation:null,...fields});
+ const page=(records:unknown[],next_cursor:string|null=null)=>({data:{records,next_cursor},error:null});
+ it('resolves strings and explicit null with records, with no second request',async()=>{
+  f.invoke.mockResolvedValueOnce(page([row('a',{decryptedName:'server'}),row('b',{decryptedName:null}),row('c',{decryptedName:''})]));
+  const result=await patientDirectory('account',()=> 'legacy');
+  expect(result.map(p=>p.displayName)).toEqual(['server','legacy','']);
+  expect(f.invoke).toHaveBeenCalledTimes(1);expect(f.require).not.toHaveBeenCalled();
+  expect(f.invoke.mock.calls[0]).toEqual(['load-patients',{body:{limit:100}}]);
+ });
+ it('waits for short continuation pages and uses compatibility only for missing fields',async()=>{
+  f.invoke.mockResolvedValueOnce(page([row('a',{decryptedName:null})],'next')).mockResolvedValueOnce(page([row('b')]))
+   .mockResolvedValueOnce({data:{names:[{patient_id:'a',name:'must not override null',revision:'1',updated_at:null},{patient_id:'b',name:'compatibility',revision:'1',updated_at:null}],next_after:null},error:null});
+  expect((await patientDirectory('account')).map(p=>p.displayName)).toEqual([null,'compatibility']);
+  expect(f.invoke.mock.calls[1][1].body.cursor).toBe('next');
+ });
+ it('does not return partial rows on load or compatibility failure',async()=>{
+  f.invoke.mockResolvedValueOnce(page([row('a',{decryptedName:'server'})],'next')).mockResolvedValueOnce({error:new Error('offline')});
+  await expect(patientDirectory('account')).rejects.toThrow('offline');
+  f.invoke.mockResolvedValueOnce(page([row('b')])).mockResolvedValueOnce({error:new Error('offline')});
+  await expect(patientDirectory('account')).rejects.toThrow('names_unavailable');
+ });
+ it('rejects malformed inline names instead of fetching a directory',async()=>{
+  f.invoke.mockResolvedValueOnce(page([row('a',{decryptedName:42})]));
+  await expect(patientDirectory('account')).rejects.toThrow('invalid_response');expect(f.invoke).toHaveBeenCalledTimes(1);
+ });
+ it('discards results if the account changes during load',async()=>{
+  f.invoke.mockImplementationOnce(async()=>{f.done.mockImplementation(()=>{throw new Error('stale')});return page([row('a',{decryptedName:'server'})]);});
+  await expect(patientDirectory('account')).rejects.toThrow('stale');f.done.mockReset();
+ });
+ });

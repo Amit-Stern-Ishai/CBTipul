@@ -42,6 +42,8 @@ class SessionEditorDraft(val initial: Session) {
     var preparedSource by mutableStateOf<String?>(null)
     var preparedText by mutableStateOf<String?>(null)
     private var loadedClinicalRecord = initial.loadedClinicalRecord
+    var intakeSummarySessionId by mutableStateOf(initial.databaseId?.queryValue)
+        private set
     var pendingCreation by mutableStateOf(false)
     val prepared: String? get() = preparedText?.takeIf { preparedSource == notes }
     fun audioFile(context: android.content.Context): java.io.File? {
@@ -174,6 +176,7 @@ class SessionEditorDraft(val initial: Session) {
             recoveryClosed = true // Do not overwrite the retained receipt-uncertain manifest on dispose.
         }
         loadedClinicalRecord = saved.loadedClinicalRecord
+        intakeSummarySessionId = saved.databaseId?.queryValue
         date = saved.date; notes = saved.notes; type = saved.type; structuredNotes = saved.structuredNotes
         baselineDate = saved.date
         baselineNotes = saved.notes

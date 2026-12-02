@@ -36,7 +36,7 @@ object PatientNameRules {
 
 שדה שם המטופל/ת לא יצורף אוטומטית לבקשות לכלי בינה מלאכותית. מידע מזהה שהוזן בתוך טקסט חופשי מטופל בנפרד לפי מדיניות עיבוד התוכן.
 
-בחירה באישור והמשך מאשרת את השמירה והסנכרון המתוארים כאן. בחירה בלא עכשיו לא תעלה שמות ותשאיר את תהליך ההגדרה ממתין."""
+בחירה באישור והמשך מאשרת את השמירה והסנכרון המתוארים כאן."""
 }
 class NameSyncFailure(val code: String, val httpStatus: Int? = null): Exception(if(code=="invalid_name") "יש להזין שם שאינו ריק, עד 200 תווים וללא תווי בקרה." else when(code){"consent_required"->"השרת לא אישר את שמירת השם. אפשר לנסות שוב מאוחר יותר.";"revision_conflict"->"השם השתנה במכשיר אחר. בדקו את השם ונסו שוב.";else->"שמירת השם נכשלה. אפשר לנסות שוב."})
 @Serializable data class NameConsentReceipt(val therapist_id:String,val consent_type:String,val required_version:String,
@@ -55,8 +55,8 @@ class NameSyncFailure(val code: String, val httpStatus: Int? = null): Exception(
 @Serializable data class PatientNameSetResult(val patient_id:String,val revision:String,val updated_at:String,val unchanged:Boolean)
 @Serializable data class PatientNameEdit(val id:String=UUID.randomUUID().toString(),val name:String,val initial:Boolean)
 @Serializable data class PatientNameEntry(val confirmed:String?=null,val revision:String="0",val pending:PatientNameEdit?=null,val initialized:Boolean=false)
-@Serializable data class PatientNameSyncSnapshot(val entries:Map<String,PatientNameEntry> = emptyMap(),val consentDecision:NameConsentDecision?=null,val migrationVersion:String?=null,val confirmedIDs:Set<String> = emptySet(),val approvalVersion:String?=null,val cleanedLegacyIDs:Set<String> = emptySet())
-data class NameSyncState(val accepted:Boolean=false,val busy:Boolean=false,val failed:Boolean=false,val pending:Boolean=false,val consentChecked:Boolean=false,val migrationComplete:Boolean=false,val account:String?=null,val needsApproval:Boolean=false,val approvalFailed:Boolean=false)
+@Serializable data class PatientNameSyncSnapshot(val entries:Map<String,PatientNameEntry> = emptyMap(),val consentDecision:NameConsentDecision?=null,val migrationVersion:String?=null,val confirmedIDs:Set<String> = emptySet(),val approvalVersion:String?=null,val cleanedLegacyIDs:Set<String> = emptySet(),val migrationTargets:Map<String,String> = emptyMap(),val cleanupStarted:Boolean=false,val cleanupVersion:String?=null)
+data class NameSyncState(val accepted:Boolean=false,val busy:Boolean=false,val failed:Boolean=false,val pending:Boolean=false,val consentChecked:Boolean=false,val migrationComplete:Boolean=false,val account:String?=null,val needsApproval:Boolean=false,val approvalFailed:Boolean=false,val requiresPreparation:Boolean=true)
 
 /** Server names live in account-scoped memory; only unfinished legacy migration input is durable. */
 class PatientNameSync(
@@ -90,19 +90,19 @@ class PatientNameSync(
   register(records.associate {it.getValue("id").jsonPrimitive.content to null})
   snapshot=snapshot.copy(entries=snapshot.entries.mapValues {(id,entry)->if(names[id]!=null&&entry.pending?.initial==true)entry.copy(pending=null) else entry})
  }
- private var deleting=emptySet<String>(); private var diskReady=false; private var busy=false; private var rerun=false; private var lastRefresh=0L; private var consentRevision:Long?=null
+ private var deleting=emptySet<String>(); private var diskReady=false; private var busy=false; private var lastRefresh=0L; private var consentRevision:Long?=null
  var changed:(()->Unit)?=null
  var loadOwned:(suspend ()->Map<String,String?>)?=null
  private var approvalFailed=false
  private var consentChecked=false
  private var legacyChecked=false
  var readLegacy:((String)->String?)?=null
- var removeConfirmedLegacy:((String)->Boolean)?=null
- val migrationComplete get()=snapshot.migrationVersion==PatientNameRules.version
+ var removeConfirmedLegacy:((String,String)->Boolean)?=null
+ val migrationComplete get()=snapshot.cleanupVersion==PatientNameRules.version
  private val hasOwnedLegacy get()=owned.any {snapshot.entries[it]?.pending!=null}
  private val migrationApproved get()=snapshot.approvalVersion==PatientNameRules.version
- fun shouldGate(therapist:Boolean,demo:Boolean)=therapist&&!demo&&legacyChecked&&hasOwnedLegacy&&!migrationApproved
- private fun publish(accepted:Boolean=mutable.value.accepted,failed:Boolean=mutable.value.failed) { mutable.value=NameSyncState(accepted,busy,failed,snapshot.entries.values.any { it.pending!=null },consentChecked,migrationComplete,account,shouldGate(true,false),approvalFailed) }
+ fun shouldGate(therapist:Boolean,demo:Boolean)=therapist&&!demo&&legacyChecked&&!migrationComplete
+ private fun publish(accepted:Boolean=mutable.value.accepted,failed:Boolean=mutable.value.failed) { mutable.value=NameSyncState(accepted,busy,failed,snapshot.entries.values.any { it.pending!=null },consentChecked,migrationComplete,account,shouldGate(true,false),approvalFailed,account==null||!legacyChecked) }
  /** Context refresh temporarily clears the role, not the authenticated account.
   * Retain only the same owner's memory through that unresolved interval. */
  fun updateAuthenticatedContext(authenticatedOwner:String?,context:EntitlementSnapshot) {
@@ -120,18 +120,13 @@ class PatientNameSync(
  fun setAccount(value:String?) {
   val value=value?.lowercase(); if(value==account)return
   rowNames=emptyMap();rowLegacy=emptyMap();rowsReceived=false;writeRevision=0
-  epoch++;approvalFailed=false;legacyChecked=false;account=value;snapshot=PatientNameSyncSnapshot();owned=emptySet();deleting=emptySet();legacy=emptyMap();busy=false;rerun=false;diskReady=false;lastRefresh=0;consentRevision=null;consentChecked=false
+  epoch++;approvalFailed=false;legacyChecked=false;account=value;snapshot=PatientNameSyncSnapshot();owned=emptySet();deleting=emptySet();legacy=emptyMap();busy=false;diskReady=false;lastRefresh=0;consentRevision=null;consentChecked=false
   mutable.value=NameSyncState();changed?.invoke()
   if(value!=null) try { snapshot=storage.read(key())?.let { json.decodeFromString<PatientNameSyncSnapshot>(it) }?:PatientNameSyncSnapshot();diskReady=true;discardConfirmedCache();publish() } catch(_:Exception){publish(failed=true)}
  }
  fun hasConfirmed(id:String)=rowNames[id.lowercase()]!=null || id.lowercase() in snapshot.confirmedIDs || snapshot.entries[id.lowercase()]?.confirmed!=null
  private fun discardConfirmedCache(){
   snapshot=snapshot.copy(confirmedIDs=snapshot.confirmedIDs+snapshot.entries.filterValues {it.confirmed!=null&&it.pending==null}.keys,entries=snapshot.entries.filterValues {it.pending!=null}.mapValues {it.value.copy(confirmed=null)})
- }
- private fun cleanConfirmedLegacy(){
-  val remove=removeConfirmedLegacy?:return
-  val cleaned=(snapshot.confirmedIDs-snapshot.cleanedLegacyIDs).filter {runCatching {remove(it)}.getOrDefault(false)}
-  if(cleaned.isNotEmpty()){snapshot=snapshot.copy(cleanedLegacyIDs=snapshot.cleanedLegacyIDs+cleaned);persist()}
  }
  private fun key()=DeviceFormDraftStore.key(account!!,"patient-name-sync","v1")
  private fun persist(){if(!diskReady||account==null)throw NameSyncFailure("local_storage");val confirmed=snapshot.confirmedIDs+snapshot.entries.filterValues {it.confirmed!=null&&it.pending==null}.keys
@@ -141,14 +136,16 @@ class PatientNameSync(
  fun register(values:Map<String,String?>) {
   if(account==null)return
   owned=values.keys.map(String::lowercase).filter(::uuid).toSet()-deleting
-  legacy=values.mapKeys { it.key.lowercase() }.filter { it.key in owned && !hasConfirmed(it.key) && it.value?.let(PatientNameRules::valid)==true }.mapValues { it.value!! }
+  legacy=values.mapKeys { it.key.lowercase() }.filter { it.key in owned && it.value?.let(PatientNameRules::valid)==true }.mapValues { it.value!! }
  }
  fun displayed(id:String,fallback:String?):String? {
   val key=id.lowercase();val entry=snapshot.entries[key]
   return if(rowNames.containsKey(key))rowNames[key]?:entry?.pending?.name?:rowLegacy[key]?:fallback
    else entry?.pending?.name?:entry?.confirmed?:rowLegacy[key]?:fallback
  }
+ fun requireMigrationFinished(){if(!legacyChecked||!migrationComplete)throw NameSyncFailure("migration_incomplete")}
  suspend fun edit(id:String,name:String) {
+  requireMigrationFinished()
   if(!PatientNameRules.valid(name)||!uuid(id))throw NameSyncFailure("invalid_name")
   val e=epoch;val id=id.lowercase()
   val row=fetch(e)[id]?:throw NameSyncFailure("patient_not_found")
@@ -171,59 +168,77 @@ class PatientNameSync(
   consentRevision=r.revision;consentChecked=true;snapshot=snapshot.copy(approvalVersion=if(r.status=="accepted")PatientNameRules.version else null);publish(accepted=r.status=="accepted");return r
  }
  private fun reopenStorage(){if(!diskReady&&account!=null)try {snapshot=storage.read(key())?.let {json.decodeFromString<PatientNameSyncSnapshot>(it)}?:PatientNameSyncSnapshot();diskReady=true;discardConfirmedCache()}catch(_:Exception){publish(failed=true)}}
+ private suspend fun prepare(e:Int) {
+  if(legacyChecked)return
+  if(!migrationComplete){
+   loadOwned?.let {val values=it();check(e);register(values)}
+   val targets=snapshot.migrationTargets.toMutableMap()
+   for(id in owned){val value=readLegacy?.invoke(id)?:legacy[id]?:snapshot.entries[id]?.pending?.name
+    if(value!=null&&PatientNameRules.valid(value)&&id !in targets)targets[id]=value
+   }
+   val eligibleTargets=targets.filterKeys {it in owned}
+   snapshot=snapshot.copy(migrationTargets=eligibleTargets,cleanedLegacyIDs=if(snapshot.cleanupStarted)snapshot.cleanedLegacyIDs else emptySet(),cleanupStarted=true,cleanupVersion=if(eligibleTargets.isEmpty())PatientNameRules.version else null)
+  }
+  try {persist()}catch(error:Exception){snapshot=snapshot.copy(cleanupVersion=null);throw error}
+  legacyChecked=true;publish()
+ }
  suspend fun decide(decision:String="accepted",userInitiated:Boolean=true) {
   reopenStorage()
   if(busy||account==null||!eligible())return
-  if(!diskReady){if(userInitiated)approvalFailed=true;publish();return}
-  val e=epoch;busy=true;if(userInitiated)approvalFailed=false;publish(accepted=false,failed=false);var decisionConfirmed=false
+  if(!diskReady){approvalFailed=true;publish();return}
+  val e=epoch;busy=true;approvalFailed=false;publish(failed=false)
   try {
-   val pending=snapshot.consentDecision
-   if(pending!=null&&(pending.p_consent_type!=PatientNameRules.type||pending.p_required_version!=PatientNameRules.version)){snapshot=snapshot.copy(consentDecision=null);persist()}
-   if(snapshot.consentDecision==null){val r=lookup(e);snapshot=snapshot.copy(consentDecision=NameConsentDecision(p_decision=decision,p_request_id=UUID.randomUUID().toString(),p_expected_revision=r.revision));persist()}
-   val r=request<NameConsentReceipt>("record_my_consent",json.encodeToJsonElement(snapshot.consentDecision!!).jsonObject,e)
-   r.validate(account!!);if(consentRevision!=null&&r.revision<consentRevision!!)throw NameSyncFailure("invalid_response")
-   consentRevision=r.revision;snapshot=snapshot.copy(consentDecision=null,approvalVersion=if(r.status=="accepted")PatientNameRules.version else null);persist();decisionConfirmed=true;consentChecked=true;publish(accepted=r.status=="accepted")
-
-  }catch(error:CancellationException){throw error}
-  catch(error:Exception){if(e!=epoch)return;if(userInitiated)approvalFailed=true;publish(accepted=decisionConfirmed&&mutable.value.accepted,failed=true)
-   if((error as? NameSyncFailure)?.code=="consent_required"){publish(accepted=false);runCatching {lookup(e)}}
-   if((error as? NameSyncFailure)?.code in listOf("consent_revision_conflict","consent_request_superseded","consent_request_id_reused")){
-    snapshot=snapshot.copy(consentDecision=null);runCatching {persist()};runCatching {lookup(e)}
+   prepare(e)
+   if(migrationComplete)return
+   val current=lookup(e)
+   if(current.status!="accepted"){
+    if(snapshot.consentDecision?.p_required_version!=PatientNameRules.version||snapshot.consentDecision?.p_consent_type!=PatientNameRules.type)snapshot=snapshot.copy(consentDecision=null)
+    if(snapshot.consentDecision==null){snapshot=snapshot.copy(consentDecision=NameConsentDecision(p_decision="accepted",p_request_id=UUID.randomUUID().toString(),p_expected_revision=current.revision));persist()}
+    val receipt=request<NameConsentReceipt>("record_my_consent",json.encodeToJsonElement(snapshot.consentDecision!!).jsonObject,e)
+    receipt.validate(account!!)
+    if(receipt.status!="accepted"||receipt.revision<current.revision)throw NameSyncFailure("invalid_response")
+    consentRevision=receipt.revision;publish(accepted=true)
    }
-  }finally{if(e==epoch){busy=false;publish();if(mutable.value.accepted)scope.launch {refresh(true)}}}
+   snapshot=snapshot.copy(consentDecision=null,approvalVersion=PatientNameRules.version);persist()
+   val targets=snapshot.migrationTargets
+   snapshot=snapshot.copy(entries=snapshot.entries+targets.mapValues {PatientNameEntry(pending=PatientNameEdit(name=it.value,initial=true))});persist()
+   sync(e)
+   val verified=fetch(e)
+   if(!targets.keys.all {it in owned&&verified[it]?.name!=null})throw NameSyncFailure("migration_incomplete")
+   adopt(verified)
+   val remove=removeConfirmedLegacy?:throw NameSyncFailure("local_storage")
+   for((id,value) in targets.toSortedMap()){
+    check(e)
+    if(id in snapshot.cleanedLegacyIDs)continue
+    if(!remove(id,value))throw NameSyncFailure("local_storage")
+    snapshot=snapshot.copy(cleanedLegacyIDs=snapshot.cleanedLegacyIDs+id);persist()
+   }
+   val previous=snapshot
+   snapshot=snapshot.copy(cleanupVersion=PatientNameRules.version,migrationTargets=emptyMap())
+   try {persist()}catch(error:Exception){snapshot=previous;throw error}
+   changed?.invoke()
+  }catch(error:Exception){
+   if(e!=epoch)return
+   approvalFailed=true;publish(failed=true)
+   if((error as? NameSyncFailure)?.code in listOf("consent_revision_conflict","consent_request_superseded","consent_request_id_reused")){
+    snapshot=snapshot.copy(consentDecision=null);runCatching {persist()}
+   }
+  }finally{if(e==epoch){busy=false;publish()}}
  }
- suspend fun retryMigration() { if(snapshot.consentDecision!=null)decide(userInitiated=false) else refresh(true) }
+ suspend fun retryMigration() {decide()}
  suspend fun refresh(force:Boolean=false) {
-  if(waitForPatientRows&&!rowsReceived)return
   reopenStorage()
-  if(account==null||!eligible()||!diskReady)return
-  if(busy){rerun=true;return}
-  if(!force&&System.nanoTime()-lastRefresh<30_000_000_000L)return
+  if(account==null||!eligible())return
+  if(!diskReady){publish(failed=true);return}
+  if(busy)return
+  if(legacyChecked&&!force&&System.nanoTime()-lastRefresh<30_000_000_000L)return
   val e=epoch;busy=true;lastRefresh=System.nanoTime();publish()
   try {
-   if(!legacyChecked){
-    if(!migrationComplete){
-     if(!rowsReceived)loadOwned?.let {val values=it();check(e);register(values)}
-     val confirmed=snapshot.confirmedIDs+snapshot.entries.filterValues {it.confirmed!=null&&it.pending==null}.keys
-     val entries=snapshot.entries.toMutableMap()
-     for(id in owned-confirmed){if(rowNames[id]!=null)continue;val value=readLegacy?.invoke(id)?:legacy[id]
-      if(value!=null&&PatientNameRules.valid(value)&&entries[id]?.pending==null)entries[id]=(entries[id]?:PatientNameEntry()).copy(pending=PatientNameEdit(name=value,initial=true))
-     }
-     snapshot=snapshot.copy(entries=entries)
-    }
-    legacyChecked=true
-    if(snapshot.entries.values.none {it.pending!=null})snapshot=snapshot.copy(migrationVersion=PatientNameRules.version)
-   }
-   if(hasOwnedLegacy&&snapshot.consentDecision!=null){busy=false;decide(userInitiated=false);return}
-   persist();cleanConfirmedLegacy()
-   // Ordinary reads use the encrypted API under the normal terms flow.
-   publish(failed=false);sync(e)
+   prepare(e);publish(failed=false)
+   if(migrationComplete&&(!waitForPatientRows||rowsReceived))sync(e)
   }catch(error:CancellationException){throw error}
-  catch(error:Exception){if(e!=epoch)return;publish(failed=true)
-   val code=(error as? NameSyncFailure)?.code
-   // Keep backend rejection as a failure; only legacy upload may request approval.
-   if(code=="consent_required"&&hasOwnedLegacy&&!migrationApproved)runCatching {lookup(e)}
-  }finally{if(e==epoch){busy=false;publish();if(rerun){rerun=false;scope.launch {refresh(true)}}}}
+  catch(error:Exception){if(e==epoch)publish(failed=true)}
+  finally{if(e==epoch){busy=false;publish()}}
  }
  private suspend fun fetch(e:Int):Map<String,ServerPatientName>{
   var after:String?=null;val seen=mutableSetOf<String>();val rows=mutableMapOf<String,ServerPatientName>()
@@ -237,7 +252,7 @@ class PatientNameSync(
  private fun adopt(rows:Map<String,ServerPatientName>){
   val entries=snapshot.entries.toMutableMap()
   rows.forEach { (id,row)->if(id in owned){
-   if(rowNames.containsKey(id)&&entries[id]?.pending==null)return@forEach
+   if(rowNames.containsKey(id)&&entries[id]?.pending==null&&migrationComplete)return@forEach
    var entry=entries[id]?:PatientNameEntry()
    if(PatientNameRules.older(row.revision,entry.revision))return@forEach
    if(row.name!=null)entry=entry.copy(confirmed=row.name,revision=row.revision,initialized=true,pending=null)
@@ -245,9 +260,13 @@ class PatientNameSync(
    entries[id]=entry
    if(rowNames.containsKey(id))rowNames=rowNames+(id to row.name)
   }}
-  snapshot=snapshot.copy(entries=entries);persist();cleanConfirmedLegacy();changed?.invoke()
+  snapshot=snapshot.copy(entries=entries);persist();changed?.invoke()
  }
  private suspend fun sync(e:Int){
+  if(migrationComplete){
+   if(rowsReceived&&owned.all {rowNames.containsKey(it)})return
+   adopt(fetch(e));return
+  }
   val migrating=!migrationComplete
   if(rowsReceived&&owned.all {rowNames.containsKey(it)}) {
    if(!hasOwnedLegacy)return
@@ -272,7 +291,7 @@ class PatientNameSync(
      val current=snapshot.entries[id]?:break
      snapshot=snapshot.copy(entries=snapshot.entries+(id to current.copy(confirmed=intent.name,revision=result.revision,initialized=true,pending=if(current.pending?.id==intent.id)null else current.pending)))
      if(rowNames.containsKey(id))rowNames=rowNames+(id to intent.name)
-     rows=rows+(id to ServerPatientName(id,intent.name,result.revision,result.updated_at));persist();cleanConfirmedLegacy();changed?.invoke()
+     rows=rows+(id to ServerPatientName(id,intent.name,result.revision,result.updated_at));persist();changed?.invoke()
     }catch(error:Exception){check(e);if(id !in owned)break
      when((error as? NameSyncFailure)?.code){
       "revision_conflict"->{rows=fetch(e);adopt(rows)}

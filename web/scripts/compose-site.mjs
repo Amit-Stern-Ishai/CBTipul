@@ -14,6 +14,7 @@ export const redirects = `/app /app/ 302
 /app/patients/:patient/exposure_practice /app/ 200
 /app/shared/:patient/exposure_practice /app/ 200
 /app/patients/:patient/downward_arrow /app/ 200
+/app/patients/:patient/intake /app/ 200
 /app/patients/:patient/conceptualization /app/ 200
 /app/patients/:patient/core_belief /app/ 200
 /app/patients/:patient/overview /app/ 200

@@ -2776,7 +2776,7 @@ extension L10n {
     static let aiPreparationReady = "ההכנה מוכנה לצפייה."
     static let aiOpenPreparationResult = "פתיחת ההכנה"
     static let aiOpenAnalysisResult = "פתיחת הסיכום שהתקבל"
-    static let patientNameApprovalFailed = "לא ניתן לאשר כרגע. בדקו את החיבור ונסו שוב. השמות המקומיים נשמרו."
+    static let patientNameApprovalFailed = "לא ניתן להשלים את העברת השמות כרגע. בדקו את החיבור ונסו שוב."
     static let patientNameSaveFailed = "שמירת השם נכשלה. אפשר לנסות שוב."
     static let patientNameConsentRequired = "השרת לא אישר את שמירת השם. אפשר לנסות שוב מאוחר יותר."
     static let patientNameChanged = "השם השתנה במכשיר אחר. בדקו את השם ונסו שוב."

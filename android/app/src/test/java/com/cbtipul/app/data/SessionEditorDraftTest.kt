@@ -9,6 +9,15 @@ import org.junit.Test
 import java.util.Date
 
 class SessionEditorDraftTest {
+    @Test fun intakeSuggestionsKeepTheConfirmedSessionIdWithoutRequiringSummary() {
+        val draft = SessionEditorViewModel().getOrCreate(Session(type = SessionType.Intake))
+        assertNull(draft.intakeSummarySessionId)
+        val id = com.cbtipul.app.model.DatabaseId.Text("11111111-1111-4111-8111-111111111111")
+        draft.markSaved(draft.snapshot().copy(databaseId = id))
+        assertEquals(id.queryValue, draft.intakeSummarySessionId)
+        assertNull(draft.baselineStructured)
+    }
+
     @Test fun newSessionRequiresTypeBeforeSendingSave() {
         assertTrue(com.cbtipul.app.ui.patients.requiresSessionTypeForSave(true, false, null))
         assertFalse(com.cbtipul.app.ui.patients.requiresSessionTypeForSave(true, false, SessionType.Intake))

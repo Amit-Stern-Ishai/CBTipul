@@ -75,6 +75,36 @@ class PatientCache(context: Context) {
         }
     }
 
+    fun loadForNameMigration(): LoadedPatientCache? {
+        val target = if (file.exists()) file else legacyFile
+        if (!target.exists()) return null
+        val bytes = encryptedFile(target).openFileInput().use { it.readBytes() }
+        val snapshot = decodeSnapshot(bytes.decodeToString())
+        return LoadedPatientCache(snapshot.patients.mapNotNull {it.toPatient()}, emptyMap())
+    }
+
+    /** Strict, scoped cleanup. Atomic replacement preserves unrelated cached records on interruption. */
+    fun removeLegacyName(patientId: String) {
+        for (target in listOf(file, legacyFile)) {
+            if (!target.exists()) continue
+            val bytes = encryptedFile(target).openFileInput().use { it.readBytes() }
+            val snapshot = decodeSnapshot(bytes.decodeToString())
+            val cleaned = snapshot.copy(patients = snapshot.patients.map {
+                if (it.databaseID?.queryValue.equals(patientId, true)) it.copy(firstName="", lastName="") else it
+            })
+            // EncryptedFile authenticates the basename, so use the same name in a staging directory.
+            val stagingDirectory = File(target.parentFile, "name-migration-staging")
+            check(stagingDirectory.exists() || stagingDirectory.mkdirs())
+            val staged = File(stagingDirectory, target.name)
+            try {
+                writeEncrypted(staged, json.encodeToString(cleaned).toByteArray())
+                // Verify the staged encrypted file before replacing the original.
+                encryptedFile(staged).openFileInput().use { decodeSnapshot(it.readBytes().decodeToString()) }
+                java.nio.file.Files.move(staged.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally { staged.delete(); stagingDirectory.delete() }
+        }
+    }
+
     fun clear() {
         if (file.exists()) file.delete()
         if (legacyFile.exists()) legacyFile.delete()

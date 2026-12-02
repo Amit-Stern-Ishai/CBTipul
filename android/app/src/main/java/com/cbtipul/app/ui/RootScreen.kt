@@ -460,15 +460,15 @@ fun RootScreen() {
                     }
                     !app.patientRepository.isDemoMode.collectAsStateWithLifecycle().value &&
                         !com.cbtipul.app.data.Entitlements.state.collectAsStateWithLifecycle().value.localDemo &&
+                        app.patientRepository.nameSync.state.collectAsStateWithLifecycle().value.requiresPreparation -> {
+                        com.cbtipul.app.ui.patients.PatientNamePreparationScreen(app.patientRepository.nameSync)
+                    }
+                    !app.patientRepository.isDemoMode.collectAsStateWithLifecycle().value &&
+                        !com.cbtipul.app.data.Entitlements.state.collectAsStateWithLifecycle().value.localDemo &&
                         app.patientRepository.nameSync.state.collectAsStateWithLifecycle().value.needsApproval -> {
                         com.cbtipul.app.ui.patients.PatientNameMigrationScreen(
                             sync=app.patientRepository.nameSync,
                             contextKey="${app.authRepository.currentUserId()}-${com.cbtipul.app.data.Entitlements.state.collectAsStateWithLifecycle().value.role}",
-                            retry={
-                                if(com.cbtipul.app.data.Entitlements.state.value.role==null)runCatching {app.appContext.getCurrentAppContext()}
-                                app.patientRepository.nameSync.retryMigration()
-                            },
-                            logout={app.patientRepository.nameSync.setAccount(null);authViewModel.signOut()},
                         )
                     }
                     else -> {

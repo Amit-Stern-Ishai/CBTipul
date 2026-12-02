@@ -4,6 +4,7 @@ import Supabase
 struct IntakeAnswer: Codable, Equatable { var answer = ""; var status = "unanswered" }
 struct IntakeDocument: Codable, Equatable {
  var template_version = 1; var answers: [String:IntakeAnswer] = [:]
+ var unanswered:[IntakeQuestion] { intakeQuestions.filter { answer($0.id).status != "not_applicable" && answer($0.id).answer.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty } }
  func answer(_ id:String) -> IntakeAnswer { answers[id] ?? IntakeAnswer() }
  var valid: Bool { template_version == 1 && answers.count <= 100 && answers.allSatisfy { $0.value.answer.utf16.count <= 10000 && intakeStatuses.contains($0.value.status) } }
  mutating func apply(_ p:IntakeProposal, snapshot:IntakeDocument, text:String) throws {
@@ -22,10 +23,15 @@ let intakeStatusLabels = ["טרם נענה","נענה","לחזור לזה","לא
 struct IntakeRecord: Decodable { let patient_id:String; let document:IntakeDocument?; let revision:String?; let created_at:String?; let updated_at:String? }
 struct IntakeProposal: Decodable, Identifiable { let question_id:String; let kind:String; let text:String; let excerpt:String; var id:String { question_id } }
 struct IntakeSuggestions: Decodable { let proposals:[IntakeProposal] }
-enum IntakeFailure: Error { case conflict, changed, summary, large, access, usage, failed
- var message:String { switch self {case .conflict:return "האינטייק השתנה במכשיר אחר. השינויים שלכם נשארו כאן.";case .changed:return "התשובה השתנתה מאז הבקשה. עיינו בה שוב ובקשו הצעות מחדש.";case .summary:return "יש לשמור תחילה את סיכום ה־AI של המפגש.";case .large:return "הטקסט ארוך מדי. יש לקצר ולנסות שוב.";case .access:return "אין כרגע הרשאה לפעולה זו.";case .usage:return "לא ניתן לקבל הצעות כרגע בגלל מגבלת שימוש. אפשר להמשיך ידנית ולנסות בהמשך.";case .failed:return "הפעולה לא הושלמה. השינויים נשארו כאן. אפשר לנסות שוב."} }
+enum IntakeFailure: Error { case conflict, changed, history, contract, summary, emptySummary, missingSession, large, access, usage, failed
+ var message:String { switch self {case .history:return "כדי לקבל הצעות, יש לשמור לפחות סיכום מפגש אחד.";case .contract:return "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.";case .conflict:return "האינטייק השתנה במכשיר אחר. השינויים שלכם נשארו כאן.";case .changed:return "התשובה השתנתה מאז הבקשה. עיינו בה שוב ובקשו הצעות מחדש.";case .summary:return "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.";case .emptySummary:return "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.";case .missingSession:return "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.";case .large:return "הטקסט ארוך מדי. יש לקצר ולנסות שוב.";case .access:return "אין כרגע הרשאה לפעולה זו.";case .usage:return "לא ניתן לקבל הצעות כרגע בגלל מגבלת שימוש. אפשר להמשיך ידנית ולנסות בהמשך.";case .failed:return "הפעולה לא הושלמה. השינויים נשארו כאן. אפשר לנסות שוב."} }
 }
 enum IntakeRequest {
+ static func suggestionBody(patient:String, document:IntakeDocument) throws -> [String:AnyJSON] {
+  guard document.valid else { throw IntakeFailure.large }
+  return ["patient_id":.string(patient.lowercased()),"document":try JSONDecoder().decode(AnyJSON.self,from:JSONEncoder().encode(document))]
+ }
+
  static func body(_ action:String, patient:String, revision:String?, document:IntakeDocument) throws -> [String:AnyJSON] {
   guard document.valid else { throw IntakeFailure.large }
   var b:[String:AnyJSON] = ["action":.string(action),"patient_id":.string(patient.lowercased())]
@@ -36,7 +42,7 @@ enum IntakeRequest {
   guard owner != nil, EntitlementState.shared.role == .therapist else { throw IntakeFailure.access }
   do { let r:T = try await client.functions.invoke(endpoint,options:.init(body:body)); guard owner == client.auth.currentUser?.id, !Task.isCancelled else { throw CancellationError() };return r }
   catch let e as FunctionsError { if case let .httpError(status,data) = e { let code = (try? JSONDecoder().decode([String:AnyJSON].self,from:data))?["error"]
-   if code == .string("revision_conflict") { throw IntakeFailure.conflict };if code == .string("saved_summary_required") { throw IntakeFailure.summary };if status == 413 { throw IntakeFailure.large };if status == 429 { throw IntakeFailure.usage };if status == 401 || status == 403 { throw IntakeFailure.access }
+   if code == .string("saved_summaries_required") { throw IntakeFailure.history };if code == .string("invalid_request") { throw IntakeFailure.contract };if code == .string("revision_conflict") { throw IntakeFailure.conflict };if code == .string("saved_summary_required") { throw IntakeFailure.summary };if status == 413 { throw IntakeFailure.large };if status == 429 { throw IntakeFailure.usage };if status == 401 || status == 403 { throw IntakeFailure.access }
   };throw IntakeFailure.failed }
  }
  @MainActor static func loadSave(_ client:SupabaseClient,action:String,patient:String,revision:String?,document:IntakeDocument) async throws -> IntakeRecord {
@@ -46,13 +52,13 @@ enum IntakeRequest {
   let r:IntakeRecord = try await invoke(client,endpoint:"patient-intake",body:body(action,patient:patient,revision:revision,document:document))
   guard r.patient_id.lowercased() == patient.lowercased(), r.document == nil || (r.document!.valid && r.revision?.isEmpty == false) else { throw IntakeFailure.failed };return r
  }
- @MainActor static func suggestions(_ client:SupabaseClient,patient:String,session:String,document:IntakeDocument,isCurrent:()->Bool) async throws -> [IntakeProposal] {
+ @MainActor static func suggestions(_ client:SupabaseClient,patient:String,document:IntakeDocument,isCurrent:()->Bool) async throws -> [IntakeProposal] {
+  let payload = try suggestionBody(patient:patient,document:document)
   guard await AIDataSharingConsentStore.shared.requireConsent() else { throw AIDataSharingConsentDeclinedError() }
   guard isCurrent() else { throw CancellationError() }
   try await EntitlementState.shared.requireWrite()
   guard isCurrent() else { throw CancellationError() }
-  let d = try JSONDecoder().decode(AnyJSON.self,from:JSONEncoder().encode(document))
-  let r:IntakeSuggestions = try await invoke(client,endpoint:"suggest-intake-answers",body:["patient_id":.string(patient.lowercased()),"session_id":.string(session.lowercased()),"document":d])
+  let r:IntakeSuggestions = try await invoke(client,endpoint:"suggest-intake-answers",body:payload)
   guard r.proposals.count <= 28,Set(r.proposals.map(\.id)).count == r.proposals.count,r.proposals.allSatisfy({ p in intakeQuestions.contains { $0.id == p.id && !$0.manual } && ["fill","append","conflict"].contains(p.kind) && !p.text.isEmpty && p.text.utf16.count <= 1500 && !p.excerpt.isEmpty && p.excerpt.utf16.count <= 500 }) else { throw IntakeFailure.failed };return r.proposals
  }
 }

@@ -280,8 +280,8 @@ private nonisolated struct CachedSession: Codable {
 private nonisolated struct CachedPatient: Codable {
     var loadedClinicalRecord: ClinicalLoadedRecord? = nil
     let databaseID: DatabaseID?
-    let firstName: String
-    let lastName: String
+    var firstName: String
+    var lastName: String
     let active: Bool
     /// Optional so cache files written before notes existed still decode.
     let notes: String?
@@ -344,12 +344,33 @@ final class PatientStore {
             anonymize: anonymizeText ?? { try await anonymizer.anonymize($0) }
         )
         nameSync.changed = { [weak self] in self?.applySynchronizedNames() }
+        nameSync.removeLegacy = { [weak self] id, expected in
+            guard let self else { throw NameSyncFailure(code: "local_storage") }
+            // Cache first: a failure must not delete the Keychain source.
+            if self.persistPatientCache, FileManager.default.fileExists(atPath: self.patientCacheURL.path) {
+                let data = try Data(contentsOf: self.patientCacheURL)
+                var rows = try JSONDecoder().decode([CachedPatient].self, from: data)
+                for i in rows.indices where rows[i].databaseID?.queryValue.lowercased() == id {
+                    rows[i].firstName = ""; rows[i].lastName = ""
+                }
+                try JSONEncoder().encode(rows).write(to: self.patientCacheURL, options: [.atomic, .completeFileProtection])
+            }
+            try self.identityStore.removeMigratedName(patientID: .text(id), expected: expected)
+            // Preserve localName and PatientNameResolver (the current server-name cache).
+            if let patient = self.patients.first(where: { $0.id.queryValue.lowercased() == id }) {
+                patient.firstName = ""; patient.lastName = ""
+            }
+        }
         nameSync.readLegacy = { [weak self] id in
             guard let self else { return nil }
             if let name = try self.identityStore.legacyName(for: .text(id)) { return name }
             if let patient = self.patients.first(where: { $0.id.queryValue.lowercased() == id.lowercased() }), !patient.backendName.isEmpty { return patient.backendName }
             // Reading a legacy mapping must never publish a preliminary list.
-            guard let row = self.readCachedPatients().first(where: { $0.databaseID?.queryValue.lowercased() == id.lowercased() }) else { return nil }
+            let cached: [CachedPatient]
+            if self.persistPatientCache, FileManager.default.fileExists(atPath: self.patientCacheURL.path) {
+                cached = try JSONDecoder().decode([CachedPatient].self, from: Data(contentsOf: self.patientCacheURL))
+            } else { cached = [] }
+            guard let row = cached.first(where: { $0.databaseID?.queryValue.lowercased() == id.lowercased() }) else { return nil }
             let name = [row.firstName, row.lastName].filter { !$0.isEmpty }.joined(separator: " ")
             return name.isEmpty ? nil : name
         }
@@ -360,7 +381,7 @@ final class PatientStore {
         guard !isDemoMode else { return }
         for patient in patients {
             patient.localName = nameSync.displayed(patient.id.queryValue, legacy: nil)
-            if nameSync.hasConfirmed(patient.id.queryValue) { patient.firstName = ""; patient.lastName = "" }
+            if nameSync.migrationComplete && nameSync.hasConfirmed(patient.id.queryValue) { patient.firstName = ""; patient.lastName = "" }
             if let name = patient.localName { PatientNameResolver.setDisplayName(name, forPatientId: patient.id.queryValue) }
         }
         if !patients.isEmpty { saveCachedPatients() }
@@ -921,13 +942,13 @@ final class PatientStore {
     /// Writes the current patient list to the cache file. Patient data is
     /// sensitive, so the file is written with complete file protection.
     private func saveCachedPatients() {
-        if isDemoMode || !persistPatientCache { return }
+        if isDemoMode || !persistPatientCache || !nameSync.migrationComplete { return }
         let snapshot = patients.map { patient in
             CachedPatient(
                 loadedClinicalRecord: patient.loadedClinicalRecord.map { ClinicalLoadedRecord(values: $0.values.filter { $0.key != "decryptedName" }) },
                 databaseID: patient.id,
-                firstName: nameSync.hasConfirmed(patient.id.queryValue) ? "" : patient.firstName,
-                lastName: nameSync.hasConfirmed(patient.id.queryValue) ? "" : patient.lastName,
+                firstName: nameSync.migrationComplete && nameSync.hasConfirmed(patient.id.queryValue) ? "" : patient.firstName,
+                lastName: nameSync.migrationComplete && nameSync.hasConfirmed(patient.id.queryValue) ? "" : patient.lastName,
                 active: patient.status == .active,
                 notes: patient.notes,
                 sessions: patient.sessions.map {
@@ -1006,6 +1027,7 @@ final class PatientStore {
     @discardableResult
     func addPatient(firstName: String, lastName: String, status: PatientStatus = .active, creationID: UUID = UUID()) async throws -> Patient? {
         try await EntitlementState.shared.requireWrite(localDemo: isDemoMode)
+        if !isDemoMode { try nameSync.requireMigrationFinished() }
         if isDemoMode {
             let name = [firstName, lastName]
                 .map { $0.trimmingCharacters(in: .whitespaces) }

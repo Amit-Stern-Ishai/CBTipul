@@ -51,6 +51,17 @@ final class PatientIdentityStore {
         return name
     }
 
+    /// Exact synchronizable item only. This deletion propagates through iCloud Keychain.
+    /// Never invalidate the live server-name resolver during migration cleanup.
+    func removeMigratedName(patientID: DatabaseID, expected: String) throws {
+        guard let current = try legacyName(for: patientID) else { return }
+        guard current == expected else { throw NameSyncFailure(code: "legacy_changed") }
+        let status = SecItemDelete(Self.query(for: patientID.queryValue) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw PatientIdentityStoreError.keychainFailure(status)
+        }
+    }
+
     /// Removes the mapping of a patient. Only for an actual patient-delete
     /// operation — never for pruning after a load or successful migration.
     func delete(patientID: DatabaseID) throws {

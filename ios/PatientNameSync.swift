@@ -26,7 +26,7 @@ nonisolated enum PatientNameRules {
 
 שדה שם המטופל/ת לא יצורף אוטומטית לבקשות לכלי בינה מלאכותית. מידע מזהה שהוזן בתוך טקסט חופשי מטופל בנפרד לפי מדיניות עיבוד התוכן.
 
-בחירה באישור והמשך מאשרת את השמירה והסנכרון המתוארים כאן. בחירה בלא עכשיו לא תעלה שמות ותשאיר את תהליך ההגדרה ממתין.
+בחירה באישור והמשך מאשרת את השמירה והסנכרון המתוארים כאן.
 """
 }
 nonisolated struct NameConsentReceipt: Codable {
@@ -73,6 +73,9 @@ nonisolated struct PatientNameSyncSnapshot: Codable {
     var migrationVersion: String?
     var confirmedIDs: Set<String>?
     var approvalVersion: String?
+    var migrationTargets: [String: String]?
+    var cleanedLegacyIDs: Set<String>?
+    var cleanupVersion: String?
 }
 nonisolated struct NameSyncFailure: Error, LocalizedError {
     let code: String
@@ -96,7 +99,7 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
     }
 }
 
-/// Account-scoped memory plus durable unfinished legacy migration input. iCloud mappings are read only.
+/// Account-scoped memory plus durable unfinished legacy migration input. Legacy cleanup follows full server verification.
 @MainActor @Observable final class PatientNameSync {
     typealias Call = (String, Data) async throws -> Data
     private let call: Call
@@ -136,7 +139,6 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
         }
     }
     private var lastRefresh = Date.distantPast
-    private var rerun = false
     private var diskReady = false
     private(set) var legacyChecked = false
     private(set) var busy = false
@@ -147,10 +149,15 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
     private var consentRevision: Int64?
     private(set) var consentChecked = false
     var loadOwned: (() async throws -> [String: String?])?
-    var migrationComplete: Bool { snapshot.migrationVersion == PatientNameRules.version }
+    var migrationComplete: Bool { snapshot.cleanupVersion == PatientNameRules.version }
     private var hasOwnedLegacy: Bool { owned.contains { snapshot.entries[$0]?.pending != nil } }
     private var migrationApproved: Bool { snapshot.approvalVersion == PatientNameRules.version }
-    func shouldGate(therapist: Bool, demo: Bool) -> Bool { therapist && !demo && legacyChecked && hasOwnedLegacy && !migrationApproved }
+    func shouldGate(therapist: Bool, demo: Bool) -> Bool { therapist && !demo && legacyChecked && !migrationComplete }
+    var removeLegacy: ((String, String) throws -> Void)?
+    var requiresPreparation: Bool { account == nil || !legacyChecked }
+    func requireMigrationFinished() throws {
+        guard legacyChecked, migrationComplete else { throw NameSyncFailure(code: "migration_incomplete") }
+    }
     var changed: (() -> Void)?
     var readLegacy: ((String) throws -> String?)?
     var hasPending: Bool { snapshot.entries.values.contains { $0.pending != nil } }
@@ -188,7 +195,7 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
         guard account != value else { return }
         rowNames = [:]; rowLegacy = [:]; rowsReceived = false; writeRevision = 0
         generation += 1; PatientNameResolver.clear(); legacyChecked = false; account = value; snapshot = .init(); owned = []; deleting = []; legacy = [:]
-        busy = false; rerun = false; accepted = false; failed = false; approvalFailed = false; consentRevision = nil; consentChecked = false; lastRefresh = .distantPast; diskReady = false
+        busy = false; accepted = false; failed = false; approvalFailed = false; consentRevision = nil; consentChecked = false; lastRefresh = .distantPast; diskReady = false
         guard let value else { changed?(); return }
         do { snapshot = try storage.load(PatientNameSyncSnapshot.self, key: value) ?? .init(); diskReady = true; discardConfirmedCache() }
         catch { failed = true }
@@ -217,7 +224,7 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
         guard account != nil else { return }
         owned = Set(values.keys.map { $0.lowercased() }.filter { UUID(uuidString: $0) != nil }).subtracting(deleting)
         legacy = Dictionary(uniqueKeysWithValues: values.compactMap { key, value in
-            guard owned.contains(key.lowercased()), !hasConfirmed(key.lowercased()), let value, PatientNameRules.valid(value) else { return nil }
+            guard owned.contains(key.lowercased()), let value, PatientNameRules.valid(value) else { return nil }
             return (key.lowercased(), value)
         })
     }
@@ -230,6 +237,7 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
     }
     /// Ordinary writes are awaited, never persisted as offline name intents.
     func edit(_ id: String, name: String) async throws {
+        try requireMigrationFinished()
         guard PatientNameRules.valid(name), UUID(uuidString: id) != nil else { throw NameSyncFailure(code: "invalid_name") }
         let epoch = generation; let id = id.lowercased()
         let rows = try await fetch(epoch)
@@ -281,92 +289,100 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
         do { snapshot = try storage.load(PatientNameSyncSnapshot.self, key: account) ?? .init(); diskReady = true; discardConfirmedCache() }
         catch { failed = true }
     }
+    /// Discover and checkpoint local input before the clinic can appear. No consent or writes here.
+    private func prepare(_ epoch: Int) async throws {
+        guard !legacyChecked else { return }
+        if !migrationComplete {
+            if let loadOwned { let values = try await loadOwned(); try check(epoch); register(values) }
+            var targets = snapshot.migrationTargets ?? [:]
+            for id in owned {
+                if let value = try readLegacy?(id) ?? legacy[id] ?? snapshot.entries[id]?.pending?.name,
+                   PatientNameRules.valid(value), targets[id] == nil { targets[id] = value }
+            }
+            // No longer-owned profiles are not eligible for upload or deletion.
+            targets = targets.filter { owned.contains($0.key) }
+            if snapshot.migrationTargets == nil { snapshot.cleanedLegacyIDs = [] }
+            snapshot.migrationTargets = targets
+            if targets.isEmpty { snapshot.cleanupVersion = PatientNameRules.version }
+        }
+        do { try persist() } catch { snapshot.cleanupVersion = nil; throw error }
+        legacyChecked = true
+    }
+
     func decide(_ decision: String = "accepted", userInitiated: Bool = true) async {
         reopenStorage()
         guard !busy, account != nil, eligible() else { return }
-        guard diskReady else { if userInitiated { approvalFailed = true }; return }
-        let epoch = generation; busy = true; failed = false; accepted = false
-        if userInitiated { approvalFailed = false }
-        var decisionConfirmed = false
+        guard diskReady else { approvalFailed = true; return }
+        let epoch = generation; busy = true; failed = false; approvalFailed = false
         defer { if epoch == generation { busy = false } }
         do {
-            if let pending = snapshot.consentDecision,
-               pending.p_consent_type != PatientNameRules.type || pending.p_required_version != PatientNameRules.version {
-                snapshot.consentDecision = nil; try persist()
-            }
-            if snapshot.consentDecision == nil {
-                let current = try await lookup(epoch)
-                snapshot.consentDecision = NameConsentDecision(p_decision: decision, p_request_id: UUID().uuidString, p_expected_revision: current.revision)
-                try persist()
-            }
-            let receipt: NameConsentReceipt = try await request("record_my_consent", snapshot.consentDecision!, epoch)
-            try receipt.validate(account: account!)
-            guard consentRevision == nil || receipt.revision >= consentRevision! else { throw NameSyncFailure(code: "invalid_response") }
-            consentRevision = receipt.revision; accepted = receipt.status == "accepted"
-            snapshot.consentDecision = nil; if accepted { snapshot.approvalVersion = PatientNameRules.version }; try persist(); decisionConfirmed = true; consentChecked = true
-            if accepted { Task { await refresh(force: true) } }
-        } catch is CancellationError {
-            // Keep the durable decision for the next background resume.
-        } catch {
-            guard epoch == generation else { return }
-            if userInitiated { approvalFailed = true }
-            if !decisionConfirmed { accepted = false }; failed = true
-            let code = NameSyncFailure.from(error).code
-            if code == "consent_required" { accepted = false; _ = try? await lookup(epoch) }
-            if ["consent_revision_conflict", "consent_request_superseded", "consent_request_id_reused"].contains(code) {
-                snapshot.consentDecision = nil; try? persist()
-                _ = try? await lookup(epoch)
-            }
-        }
-    }
-    func retryMigration() async {
-        if snapshot.consentDecision != nil { await decide(userInitiated: false) } else { await refresh(force: true) }
-    }
-    func refresh(force: Bool = false) async {
-        guard !waitForPatientRows || rowsReceived else { return }
-        reopenStorage()
-        guard account != nil, eligible(), diskReady else { return }
-        if busy { rerun = true; return }
-        guard force || Date().timeIntervalSince(lastRefresh) > 30 else { return }
-        busy = true; lastRefresh = Date(); let epoch = generation
-        defer {
-            if epoch == generation {
-                busy = false
-                if rerun { rerun = false; Task { await refresh(force: true) } }
-            }
-        }
-        do {
-            if !legacyChecked {
-                if !migrationComplete {
-                    if !rowsReceived, let loadOwned { let values = try await loadOwned(); try check(epoch); register(values) }
-                    let confirmed = (snapshot.confirmedIDs ?? []).union(snapshot.entries.filter { $0.value.confirmed != nil && $0.value.pending == nil }.keys)
-                    for id in owned where !confirmed.contains(id) && (rowNames[id] ?? nil) == nil {
-                        if let value = try readLegacy?(id) ?? legacy[id], PatientNameRules.valid(value) {
-                            var entry = snapshot.entries[id] ?? .init()
-                            if entry.pending == nil { entry.pending = .init(name: value, initial: true) }
-                            snapshot.entries[id] = entry
-                        }
-                    }
+            try await prepare(epoch)
+            guard !migrationComplete else { return }
+            let current = try await lookup(epoch)
+            if current.status != "accepted" {
+                if snapshot.consentDecision?.p_required_version != PatientNameRules.version || snapshot.consentDecision?.p_consent_type != PatientNameRules.type {
+                    snapshot.consentDecision = nil
                 }
-                legacyChecked = true
-                if !hasPending { snapshot.migrationVersion = PatientNameRules.version }
+                if snapshot.consentDecision == nil {
+                    snapshot.consentDecision = NameConsentDecision(p_decision: "accepted", p_request_id: UUID().uuidString, p_expected_revision: current.revision)
+                    try persist()
+                }
+                let receipt: NameConsentReceipt = try await request("record_my_consent", snapshot.consentDecision!, epoch)
+                try receipt.validate(account: account!)
+                guard receipt.status == "accepted", receipt.revision >= current.revision else { throw NameSyncFailure(code: "invalid_response") }
+                accepted = true; consentRevision = receipt.revision
             }
-            // Approval requests are idempotent and resume after a lost receipt.
-            if hasOwnedLegacy && snapshot.consentDecision != nil {
-                busy = false; await decide(userInitiated: false); return
+            snapshot.consentDecision = nil; snapshot.approvalVersion = PatientNameRules.version; try persist()
+            let targets = snapshot.migrationTargets ?? [:]
+            for (id, name) in targets {
+                snapshot.entries[id] = PatientNameEntry(pending: .init(name: name, initial: true))
             }
             try persist()
-            // Ordinary reads rely on the normal terms flow and the encrypted API.
-            failed = false; try await sync(epoch)
+            try await sync(epoch)
+            // Acknowledged writes alone are insufficient, including after an ambiguous response.
+            let verified = try await fetch(epoch)
+            guard targets.keys.allSatisfy({ owned.contains($0) && verified[$0]?.name != nil }) else { throw NameSyncFailure(code: "migration_incomplete") }
+            try adopt(verified)
+            guard let removeLegacy else { throw NameSyncFailure(code: "local_storage") }
+            for (id, value) in targets.sorted(by: { $0.key < $1.key }) {
+                try check(epoch)
+                guard !(snapshot.cleanedLegacyIDs ?? []).contains(id) else { continue }
+                try removeLegacy(id, value)
+                snapshot.cleanedLegacyIDs = (snapshot.cleanedLegacyIDs ?? []).union([id])
+                try persist()
+            }
+            let previous = snapshot
+            snapshot.cleanupVersion = PatientNameRules.version
+            snapshot.migrationTargets = nil
+            do { try persist() } catch { snapshot = previous; throw error }
+            changed?()
+        } catch {
+            guard epoch == generation else { return }
+            approvalFailed = true; failed = true
+            if ["consent_revision_conflict", "consent_request_superseded", "consent_request_id_reused"].contains(NameSyncFailure.from(error).code) {
+                snapshot.consentDecision = nil; try? persist()
+            }
+        }
+    }
+    func retryMigration() async { await decide() }
+    func refresh(force: Bool = false) async {
+        reopenStorage()
+        guard account != nil, eligible() else { return }
+        guard diskReady else { failed = true; return }
+        if busy { return }
+        guard !legacyChecked || force || Date().timeIntervalSince(lastRefresh) > 30 else { return }
+        busy = true; lastRefresh = Date(); let epoch = generation
+        defer { if epoch == generation { busy = false } }
+        do {
+            try await prepare(epoch)
+            failed = false
+            // An accepted receipt never authorizes background migration before the gate tap.
+            guard migrationComplete else { return }
+            if !waitForPatientRows || rowsReceived { try await sync(epoch) }
         } catch is CancellationError {
-            // Cancellation is an unfinished background operation, not a visible error.
         } catch {
             guard epoch == generation else { return }
             failed = true
-            let code = NameSyncFailure.from(error).code
-            // The deployed API may still reject ordinary reads. Never turn that
-            // rejection into name-specific UI or consent requests for a clean account.
-            if code == "consent_required", hasOwnedLegacy, !migrationApproved { _ = try? await lookup(epoch) }
         }
     }
     private func fetch(_ epoch: Int) async throws -> [String: ServerPatientName] {
@@ -388,7 +404,7 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
     }
     private func adopt(_ rows: [String: ServerPatientName]) throws {
         for (id, row) in rows where owned.contains(id) {
-            guard !rowNames.keys.contains(id) || snapshot.entries[id]?.pending != nil else { continue }
+            guard !rowNames.keys.contains(id) || snapshot.entries[id]?.pending != nil || !migrationComplete else { continue }
             var entry = snapshot.entries[id] ?? .init()
             guard !PatientNameRules.older(row.revision, than: entry.revision) else { continue }
             if let name = row.name {
@@ -403,6 +419,11 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
         try persist(); changed?()
     }
     private func sync(_ epoch: Int) async throws {
+        if migrationComplete {
+            if rowsReceived && owned.allSatisfy({ rowNames.keys.contains($0) }) { return }
+            try adopt(try await fetch(epoch))
+            return
+        }
         let migrating = !migrationComplete
         // Never re-read a confirmed legacy source, including late iCloud copies.
         if rowsReceived && owned.allSatisfy({ rowNames.keys.contains($0) }) {
@@ -468,10 +489,6 @@ nonisolated struct NameSyncFailure: Error, LocalizedError {
 
 struct PatientNameSetupView: View {
     let sync: PatientNameSync
-    var blocking = false
-    var retry: (() async -> Void)?
-    var logout: (() -> Void)?
-    @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -480,19 +497,11 @@ struct PatientNameSetupView: View {
                     Text(PatientNameRules.notice)
                     if sync.approvalFailed { Text(L10n.patientNameApprovalFailed).foregroundStyle(Theme.error) }
 
-                    if !sync.accepted {
-                        Button("אישור והמשך") { Task { await sync.decide(); if !blocking && sync.accepted && !sync.failed { dismiss() } } }
-                            .buttonStyle(.borderedProminent).disabled(sync.busy)
-                    }
-                    Button(action: { logout?() }) {
-                        Text(blocking ? "לא עכשיו — יציאה מהחשבון" : "יציאה מהחשבון")
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
+                    Button(sync.busy ? "מעביר שמות…" : "אישור והמשך") {
+                        Task { await sync.decide() }
+                    }.buttonStyle(.borderedProminent).disabled(sync.busy)
                 }.padding(24)
             }.background(Theme.base)
-                .toolbar { if !blocking { ToolbarItem(placement: .cancellationAction) { Button("סגירה") { dismiss() } } } }
-        }.appTextSize().interactiveDismissDisabled(blocking)
+        }.appTextSize().interactiveDismissDisabled(true)
     }
 }

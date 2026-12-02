@@ -293,7 +293,7 @@ function EditForm({ patient: p }: { patient?: Patient }) {
       await api.updatePatient(p, goal, notes, active);
     await savePatientName(session!.user.id,String(target.id),name);
     names.set(localStorage, session!.user.id, target.id, name);
-    queryClient.setQueryData<Record<string,string>>([session!.user.id,"server-names"],old=>({...old,[String(target.id).toLowerCase()]:name}));
+    await queryClient.invalidateQueries({queryKey:[session!.user.id,"directory"]});
     setSaved(true);
     return target.id;
   });

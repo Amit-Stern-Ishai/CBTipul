@@ -342,11 +342,15 @@ struct ContentView: View {
             )
         } else if isResolvingDisplayNameGate && !store.isDemoMode {
             Theme.base.ignoresSafeArea()
+        } else if !store.isDemoMode && !entitlement.isLocalDemo && store.nameSync.requiresPreparation {
+            VStack(spacing: 16) {
+                if store.nameSync.failed {
+                    Text("לא ניתן להשלים את הבדיקה. אפשר לנסות שוב.")
+                    Button("ניסיון נוסף") { Task { await store.nameSync.refresh(force: true) } }
+                } else { ProgressView() }
+            }.task(id: store.nameSync.account) { await store.nameSync.refresh(force: true) }
         } else if !store.isDemoMode && !entitlement.isLocalDemo && store.nameSync.shouldGate(therapist: true, demo: false) {
-            PatientNameSetupView(sync: store.nameSync, blocking: true, retry: {
-                if entitlement.role == nil { _ = try? await appContext.getCurrentAppContext() }
-                await store.nameSync.retryMigration()
-            }, logout: { store.nameSync.setAccount(nil); auth.signOut() })
+            PatientNameSetupView(sync: store.nameSync)
             .task(id: "\(auth.currentUserId ?? "")-\(String(describing: entitlement.role))") {
                 await store.nameSync.refresh(force: true)
             }

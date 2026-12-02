@@ -60,5 +60,5 @@ export function conceptSuggestionError(error:unknown){const code=error instanceo
 
 function CoreBeliefHelp(){
  const [open,setOpen]=useState(false);const id=useId();
- return <div className="concept-core-help"><button type="button" className="concept-why" aria-label="איך קובעים אמונת יסוד?" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}>?</button><p id={id} hidden={!open} className="muted">אמונת היסוד צריכה להיקבע על ידי המטפל/ת. אפשר להיעזר ב״חץ אנכי״ או ב״תשאול סוקרטי״.</p></div>;
+ return <div className="concept-core-help"><button type="button" className="concept-why" aria-label="איך קובעים אמונת יסוד?" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(v=>!v)}>?</button><p id={id} hidden={!open} className="muted">ניתן לקבוע אמונת יסוד על ידי ״חץ אנכי״ או ״תשאול סוקרטי״.</p></div>;
 }

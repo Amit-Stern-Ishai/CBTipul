@@ -1296,7 +1296,7 @@
     <string name="activity_inactive_plural">לא פעילים</string>
     <string name="activity_enable">הפעלה</string>
     <string name="activity_loading">טוען פעילות</string>
-    <string name="patient_name_approval_failed">לא ניתן לאשר כרגע. בדקו את החיבור ונסו שוב. השמות המקומיים נשמרו.</string>
+    <string name="patient_name_approval_failed">לא ניתן להשלים את העברת השמות כרגע. בדקו את החיבור ונסו שוב.</string>
     <string name="email_invitation_correct">תיקון כתובת מייל</string>
     <string name="email_invitation_email">כתובת אימייל (חובה)</string>
     <string name="email_invitation_saving">שומר…</string>

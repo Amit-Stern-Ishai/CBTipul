@@ -32,6 +32,7 @@ struct PatientDetailView: View {
     }
     @ScaledMetric(relativeTo: .title2) private var patientNameSize = 24.0
     @State private var headerBottom: CGFloat = 340
+    @State private var showIntake = false
     @State private var showConceptualization = false
     @State private var showDownwardArrow = false
     @State private var showCoreBelief = false
@@ -260,6 +261,7 @@ struct PatientDetailView: View {
 
     var body: some View {
         patientScreenContent
+        .sheet(isPresented: $showIntake) { PatientIntakeView(patientID: patient.id.queryValue, hasSavedSummaries: store.discoveryPatientsLoaded && patient.sessions.isEmpty ? false : nil) }
         .sheet(isPresented: $showDownwardArrow) { DownwardArrowView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showConceptualization) { PatientConceptualizationView(patientID: patient.id.queryValue) }
         .sheet(isPresented: $showExposure) { ExposureHierarchyView(patientID: patient.id.queryValue) }
@@ -823,6 +825,7 @@ struct PatientDetailView: View {
     }
 
     @ViewBuilder private var recordActions: some View {
+        Button { showIntake = true } label: { recordLabel("list.bullet.clipboard", "אינטייק") }.disabled(store.isDemoMode)
         Button { showDownwardArrow = true } label: { recordLabel("arrow.down", "חץ אנכי") }.disabled(store.isDemoMode)
         Button { showConceptualization = true } label: { recordLabel("list.bullet.rectangle", "המשגה") }.disabled(store.isDemoMode)
         Button { showExposure = true } label: { recordLabel("list.number", "מדרג חשיפות") }.disabled(store.isDemoMode)

@@ -99,7 +99,7 @@ struct PatientConceptualizationView: View {
                         }
                     }
                     if editing && !readOnly && section == .core_beliefs && coreBeliefHelp {
-                        Text("אמונת היסוד צריכה להיקבע על ידי המטפל/ת. אפשר להיעזר ב״חץ אנכי״ או ב״תשאול סוקרטי״.").font(BrandTypography.footnote).foregroundStyle(Theme.textBody)
+                        Text("ניתן לקבוע אמונת יסוד על ידי ״חץ אנכי״ או ״תשאול סוקרטי״.").font(BrandTypography.footnote).foregroundStyle(Theme.textBody)
                     }
                     statements(section)
                 }

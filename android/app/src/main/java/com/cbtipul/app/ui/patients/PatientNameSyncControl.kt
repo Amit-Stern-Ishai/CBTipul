@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 }
 
 /** Root-level gate. Completion is a durable device/account checkpoint, not cached consent. */
-@Composable internal fun PatientNameMigrationScreen(sync:PatientNameSync, contextKey:String, retry:suspend ()->Unit, logout:()->Unit) {
+@Composable internal fun PatientNameMigrationScreen(sync:PatientNameSync, contextKey:String) {
  val state by sync.state.collectAsStateWithLifecycle()
  val scope=rememberCoroutineScope()
  androidx.activity.compose.BackHandler { /* Back cannot expose the clinic. */ }
@@ -35,10 +35,21 @@ import kotlinx.coroutines.launch
 
 
    if(state.approvalFailed)Text(androidx.compose.ui.res.stringResource(com.cbtipul.app.R.string.patient_name_approval_failed),color=MaterialTheme.colorScheme.error)
-   if(!state.accepted)Button(onClick={scope.launch {sync.decide()}},enabled=!state.busy,modifier=Modifier.fillMaxWidth()){Text("אישור והמשך")}
-   TextButton(onClick=logout,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-    Text("לא עכשיו — יציאה מהחשבון",textAlign=androidx.compose.ui.text.style.TextAlign.Center,softWrap=true)
+   Button(onClick={scope.launch {sync.decide()}},enabled=!state.busy,modifier=Modifier.fillMaxWidth()){
+    Text(if(state.busy) "מעביר שמות…" else "אישור והמשך")
    }
   }
+ }
+}
+
+@Composable internal fun PatientNamePreparationScreen(sync:PatientNameSync) {
+ val state by sync.state.collectAsStateWithLifecycle()
+ val scope=rememberCoroutineScope()
+ LaunchedEffect(state.account){sync.refresh(true)}
+ Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.Center){
+  if(state.failed) Column(horizontalAlignment=androidx.compose.ui.Alignment.CenterHorizontally) {
+   Text("לא ניתן להשלים את הבדיקה. אפשר לנסות שוב.")
+   Button(onClick={scope.launch {sync.refresh(true)}},enabled=!state.busy){Text("ניסיון נוסף")}
+  } else CircularProgressIndicator()
  }
 }

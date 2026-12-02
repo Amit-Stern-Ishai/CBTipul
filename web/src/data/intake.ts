@@ -152,6 +152,8 @@ async function intakeError(error: any) {
       [
         "revision_conflict",
         "saved_summary_required",
+        "saved_summaries_required",
+        "invalid_request",
         "consent_required",
         "consent_unavailable",
         "input_too_large",
@@ -164,12 +166,18 @@ async function intakeError(error: any) {
   } catch {}
   return new ApiError(code);
 }
+export const intakeEmptySummaryHint = "כדי לקבל הצעות, יש לשמור לפחות סיכום מפגש אחד.";
+export const unansweredQuestions = (d: IntakeDocument) => questions.filter(q => answerAt(d,q.id).status !== "not_applicable" && !answerAt(d,q.id).answer.trim());
+export function intakeSuggestionBody(patient: string, document: IntakeDocument) {
+  if (!validIntake(document)) throw new ApiError("invalid");
+  return { patient_id: patient.toLowerCase(), document };
+}
 export async function suggestIntake(
   patient: string,
-  session: string,
   document: IntakeDocument,
   isCurrent: () => boolean = () => true,
 ): Promise<Proposal[]> {
+  const payload = intakeSuggestionBody(patient, document);
   const owner = workspaceAccount();
   if (!owner) throw new ApiError("stale");
   const done = await guard();
@@ -179,11 +187,7 @@ export async function suggestIntake(
   const { data, error } = await supabase.functions.invoke(
     "suggest-intake-answers",
     {
-      body: {
-        patient_id: patient.toLowerCase(),
-        session_id: session.toLowerCase(),
-        document,
-      },
+      body: payload,
     },
   );
   done();
@@ -197,7 +201,10 @@ export function intakeMessage(error: unknown) {
       {
         revision_conflict:
           "האינטייק השתנה במכשיר אחר. השינויים שלכם נשארו כאן.",
-        saved_summary_required: "יש לשמור תחילה את סיכום ה־AI של המפגש.",
+        saved_summary_required: "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.",
+        saved_summaries_required: intakeEmptySummaryHint,
+        invalid_request: "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.",
+        session_required: "שירות ההצעות עדיין אינו תומך בסיכומי המפגשים. אפשר להמשיך למלא ידנית.",
         intake_field_changed:
           "התשובה השתנתה מאז הבקשה. עיינו בה שוב ובקשו הצעות מחדש.",
         input_too_large: "הטקסט ארוך מדי. יש לקצר ולנסות שוב.",

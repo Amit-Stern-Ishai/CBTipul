@@ -183,8 +183,6 @@ fun SessionEditorScreen(
         }
         return
     }
-    var intakeTab by remember { mutableIntStateOf(0) }
-    var intakeDirty by remember { mutableStateOf(false) }
     val initial = editorDraft.initial
     var date by editorDraft::date
     var notes by editorDraft::notes
@@ -282,7 +280,7 @@ fun SessionEditorScreen(
 
     fun currentSession() = initial.copy(date = date, notes = notes, type = type, structuredNotes = structuredNotes)
 
-    val hasUnsavedChanges = intakeDirty || date != baselineDate || notes != baselineNotes || type != baselineType ||
+    val hasUnsavedChanges = date != baselineDate || notes != baselineNotes || type != baselineType ||
         structuredNotes != baselineStructured || recorder.recordingFile != null
 
     LaunchedEffect(editorDraft) {
@@ -300,7 +298,7 @@ fun SessionEditorScreen(
     val discoveryBlocked = busy || showingNotesEditor || showDatePicker || typeExpanded || pendingTypeSave != null || showDelete || showDeleteCode || showDiscard || showAllFollowUps || overflow || confirmRetry || confirmDraftDelete || localError != null || allowanceMessage != null
     LaunchedEffect(discoveryBlocked) { onDiscoveryBlocked(discoveryBlocked) }
     DisposableEffect(Unit) { onDispose { onDiscoveryBlocked(false) } }
-    val canSave = !intakeDirty && canWrite && patient != null && !busy && !editorDraft.pendingCreation && (editorDraft.audioName == null || editorDraft.transcriptReady) && (isNew || hasUnsavedChanges)
+    val canSave = canWrite && patient != null && !busy && !editorDraft.pendingCreation && (editorDraft.audioName == null || editorDraft.transcriptReady) && (isNew || hasUnsavedChanges)
     fun persist(leave: Boolean) {
         if (!canSave) return
         if (requiresSessionTypeForSave(isNew, isDemo, type)) {
@@ -646,7 +644,7 @@ fun SessionEditorScreen(
         bottomBar = {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 if (editorDraft.recoveryFailed) Text(stringResource(R.string.draft_save_failed), color = colors.error)
-                if (!intakeDirty && hasUnsavedChanges && !busy && !editorDraft.hasSummaryDraft && editorDraft.audioName == null) TextButton(onClick = { if (editorDraft.persistRecovery()) onBack() }) { Text(stringResource(R.string.keep_draft_and_leave)) }
+                if (hasUnsavedChanges && !busy && !editorDraft.hasSummaryDraft && editorDraft.audioName == null) TextButton(onClick = { if (editorDraft.persistRecovery()) onBack() }) { Text(stringResource(R.string.keep_draft_and_leave)) }
                 val status = when {
                     recorder.isRecording -> R.string.session_recording_in_progress
                     isTranscribing -> R.string.transcribing_label
@@ -676,7 +674,6 @@ fun SessionEditorScreen(
                     stringResource(R.string.session_ai_save_help), color = colors.textBody, fontSize = 12.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
-                if (intakeDirty) Text("יש לשמור את השינויים באינטייק לפני שמירת המפגש.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { persist(leave = isNew) }, enabled = canSave, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.textOnAccent)) {
                     Text(stringResource(R.string.save_session_action), modifier = Modifier.padding(6.dp))
@@ -710,19 +707,10 @@ fun SessionEditorScreen(
                 Text(displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     color = colors.textBright, modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
-            if (type == SessionType.Intake && patient != null && !isDemo) {
-                androidx.compose.material3.TabRow(selectedTabIndex = intakeTab) {
-                    androidx.compose.material3.Tab(selected = intakeTab == 0, onClick = { intakeTab = 0 }, text = { Text("שאלות אינטייק") })
-                    androidx.compose.material3.Tab(selected = intakeTab == 1, onClick = { intakeTab = 1 }, text = { Text("תיעוד המפגש") })
-                }
-                IntakeEditor(recoveryApp, patient.id.queryValue, initial.databaseId?.queryValue,
-                    initial.loadedClinicalRecord != null && !baselineStructured?.sessionSummary.isNullOrBlank(), intakeTab == 0) { intakeDirty = it }
-            }
-            if (type != SessionType.Intake || intakeTab == 1 || patient == null || isDemo) {
             if (isNew) Text(stringResource(R.string.session_creation_help), color = colors.textBody, fontSize = 14.sp)
             Text(stringResource(R.string.session_date_title), color = colors.textBright)
             TextButton(onClick = { showDatePicker = true }, enabled = canWrite && !busy && !blocksNewSummary) { Text(hebrewDate(date), color = colors.gold) }
-            ExposedDropdownMenuBox(typeExpanded, onExpandedChange = { if (canWrite && !busy && !intakeDirty) typeExpanded = it }) {
+            ExposedDropdownMenuBox(typeExpanded, onExpandedChange = { if (canWrite && !busy) typeExpanded = it }) {
                 OutlinedTextField(value = type?.let { stringResource(it.labelRes()) } ?: stringResource(R.string.session_type_none),
                     onValueChange = {}, readOnly = true, singleLine = true,
                     label = { Text(stringResource(R.string.session_type_label)) },
@@ -837,7 +825,6 @@ fun SessionEditorScreen(
                         }
                     }
                 }
-            }
 
             if (initial.databaseId != null) {
                 Text(stringResource(R.string.questionnaire_section_title), color = colors.textBright, fontWeight = FontWeight.SemiBold)

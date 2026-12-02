@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-vi.mock("./client", () => ({ supabase: {} }));
+vi.mock("./client", () => ({ supabase: { functions: { invoke: vi.fn() } } }));
 vi.mock("./api", () => ({
   ApiError: class extends Error {
     constructor(public code: string) {
@@ -9,7 +9,7 @@ vi.mock("./api", () => ({
   guard: vi.fn(),
   workspaceAccount: vi.fn(),
 }));
-vi.mock("./consent", () => ({ consents: {} }));
+vi.mock("./consent", () => ({ consents: { require: vi.fn() } }));
 import {
   questions,
   emptyIntake,
@@ -98,4 +98,28 @@ it("changed text or status requires review again", () => {
       proposal,
     ),
   ).toThrow();
+});
+
+import { suggestIntake, intakeSuggestionBody, unansweredQuestions } from "./intake";
+import { supabase } from "./client";
+import { guard, workspaceAccount } from "./api";
+import { consents } from "./consent";
+it("unanswered is based on current text and applicability", () => {
+ const d=emptyIntake(); expect(unansweredQuestions(d)).toHaveLength(34);
+ d.answers.reason_now={answer:"  \n ",status:"answered"};
+ expect(unansweredQuestions(d).some(q=>q.id==="reason_now")).toBe(true);
+ d.answers.reason_now.status="not_applicable";
+ expect(unansweredQuestions(d).some(q=>q.id==="reason_now")).toBe(false);
+ d.answers.reason_now={answer:"text",status:"unanswered"};
+ expect(unansweredQuestions(d).some(q=>q.id==="reason_now")).toBe(false);
+});
+it("sends unsaved intake to patient history suggestions without saving", async () => {
+ vi.clearAllMocks();vi.mocked(workspaceAccount).mockReturnValue("owner");
+ vi.mocked(guard).mockResolvedValue(() => {});
+ vi.mocked(supabase.functions.invoke).mockResolvedValue({ data:{proposals:[]}, error:null });
+ const draft=emptyIntake();draft.answers.reason_now={answer:"unsaved",status:"follow_up"};
+ await expect(suggestIntake("PATIENT",draft)).resolves.toEqual([]);
+ expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
+ expect(supabase.functions.invoke).toHaveBeenCalledWith("suggest-intake-answers", {body:{patient_id:"patient",document:draft}});
+ expect(Object.keys(intakeSuggestionBody("p",draft)).sort()).toEqual(["document","patient_id"]);
 });

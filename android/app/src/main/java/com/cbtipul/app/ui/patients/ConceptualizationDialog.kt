@@ -96,7 +96,7 @@ fun ConceptualizationDialog(app: CbTipulApp, patientId: String, readOnly: Boolea
                                         Text(section.title, style = MaterialTheme.typography.titleMedium, color = colors.textBright, modifier=Modifier.weight(1f))
                                         if(editing && !readOnly && section==ConceptSection.Core) TextButton(onClick={coreBeliefHelp=!coreBeliefHelp},modifier=Modifier.semantics { contentDescription="איך קובעים אמונת יסוד?";stateDescription=if(coreBeliefHelp)"מורחב" else "מצומצם" }) { Text("?") }
                                     }
-                                    if(editing && !readOnly && section==ConceptSection.Core && coreBeliefHelp) Text("אמונת היסוד צריכה להיקבע על ידי המטפל/ת. אפשר להיעזר ב״חץ אנכי״ או ב״תשאול סוקרטי״.",color=colors.textBody,style=MaterialTheme.typography.bodySmall)
+                                    if(editing && !readOnly && section==ConceptSection.Core && coreBeliefHelp) Text("ניתן לקבוע אמונת יסוד על ידי ״חץ אנכי״ או ״תשאול סוקרטי״.",color=colors.textBody,style=MaterialTheme.typography.bodySmall)
                                     draft.getValue(section).forEachIndexed { index, text ->
                                         if(readOnly || !editing) SelectionContainer { Text("${index+1}. $text", color = colors.textBody) }
                                         else {

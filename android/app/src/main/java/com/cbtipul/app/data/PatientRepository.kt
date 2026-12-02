@@ -77,19 +77,26 @@ class PatientRepository(
     private val cacheLock = Mutex()
 
     init {
+        val originalLegacyRemover=nameSync.removeConfirmedLegacy
+        nameSync.removeConfirmedLegacy={id, expected ->
+            cache.removeLegacyName(id)
+            val removed=originalLegacyRemover?.invoke(id,expected) ?: false
+            if(removed)_patients.update {list->list.map {if(it.id.queryValue.equals(id,true))it.copy(firstName="",lastName="") else it}}
+            removed
+        }
         val originalLegacyReader=nameSync.readLegacy
         nameSync.readLegacy={id ->
             originalLegacyReader?.invoke(id) ?: run {
                 // Resolve legacy input without publishing an intermediate cached list.
                 val patient = _patients.value.firstOrNull {it.id.queryValue.equals(id,true)}
-                    ?: cache.load()?.patients?.firstOrNull {it.id.queryValue.equals(id,true)}
+                    ?: cache.loadForNameMigration()?.patients?.firstOrNull {it.id.queryValue.equals(id,true)}
                 patient?.let {listOf(it.firstName,it.lastName).filter(String::isNotBlank).joinToString(" ").takeIf(String::isNotBlank)}
             }
         }
         nameSync.changed = {
             if(nameCreationRecovery?.owner != nameSync.account)nameCreationRecovery=null
             if (!_isDemoMode.value) {
-                _patients.update { list -> list.map { if(nameSync.hasConfirmed(it.id.queryValue)) it.copy(firstName="",lastName="",localName=identityStore.name(it.id)) else it.copy(localName=identityStore.name(it.id)) } }
+                _patients.update { list -> list.map { if(nameSync.migrationComplete&&nameSync.hasConfirmed(it.id.queryValue)) it.copy(firstName="",lastName="",localName=identityStore.name(it.id)) else it.copy(localName=identityStore.name(it.id)) } }
                 if(_patients.value.isNotEmpty())persistCache()
             }
         }
@@ -121,9 +128,10 @@ class PatientRepository(
             persistDemoClinic()
             return
         }
+        if (!nameSync.migrationComplete) return
         cache.save(_patients.value.map { patient ->
             val safe = patient.copy(localName=null, loadedClinicalRecord=patient.loadedClinicalRecord?.let { kotlinx.serialization.json.JsonObject(it - "decryptedName") })
-            if(nameSync.hasConfirmed(patient.id.queryValue)) safe.copy(firstName="",lastName="") else safe
+            if(nameSync.migrationComplete&&nameSync.hasConfirmed(patient.id.queryValue)) safe.copy(firstName="",lastName="") else safe
         }, _questionnaires.value)
     }
 
@@ -298,6 +306,8 @@ class PatientRepository(
     }
 
     private var clinicalLoadEpoch = UUID.randomUUID()
+    private var confirmedSessionEpoch: UUID? = null
+    fun hasConfirmedEmptySessionHistory(patientId:String):Boolean = confirmedSessionEpoch == clinicalLoadEpoch && nameSync.account == client.auth.currentUserOrNull()?.id && _patients.value.any { it.id.queryValue == patientId && it.sessions.isEmpty() }
     private suspend fun loadClinical(endpoint: String, patientId: String? = null): List<JsonObject> {
         val owner = client.auth.currentUserOrNull()?.id ?: throw CancellationException()
         val epoch = clinicalLoadEpoch
@@ -374,12 +384,14 @@ class PatientRepository(
         }
         // Pending edits and confirmed account-scoped names take precedence over legacy values.
         if(com.cbtipul.app.BuildConfig.DEBUG) android.util.Log.i("PatientLaunchTrace", "server_publish t=${android.os.SystemClock.elapsedRealtime()} count=${loaded.size} resolved=${loaded.count {!it.localName.isNullOrEmpty()}}")
+        confirmedSessionEpoch = epoch
         _patients.value = loaded.map { it.copy(localName = identityStore.name(it.id)) }
         persistCache()
     }
 
     suspend fun addPatient(firstName: String, lastName: String, status: PatientStatus, creationID: String = UUID.randomUUID().toString()): Patient? {
         Entitlements.requireWrite(localDemo = _isDemoMode.value)
+        if (!_isDemoMode.value) nameSync.requireMigrationFinished()
         if (_isDemoMode.value) {
             val name = listOf(firstName, lastName).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
             if (name.isEmpty()) return null

@@ -21,7 +21,11 @@ class PatientIdentityStore(context: Context) {
     fun name(patientId: DatabaseId): String? = resolvedName?.invoke(patientId)
 
     // Migration calls this only after an authoritative server acknowledgement.
-    fun removeConfirmedLegacy(patientId: String): Boolean = prefs.edit().remove(patientId).commit()
+    fun removeConfirmedLegacy(patientId: String, expected: String): Boolean {
+        val current = prefs.getString(patientId, null) ?: return true
+        if (current != expected) return false
+        return prefs.edit().remove(patientId).commit()
+    }
 
     fun delete(patientId: DatabaseId) {
         prefs.edit().remove(patientId.queryValue).apply()

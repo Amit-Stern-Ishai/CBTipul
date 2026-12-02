@@ -1,4 +1,3 @@
-import {IntakeEditor} from "../workspace/IntakeEditor";
 import { he } from "../he";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -148,7 +147,7 @@ function Editor({ id, original: s }: { id: string; original?: Session }) {
       s?.structured_notes ?? null,
     ),
     [saved, setSaved] = useState(false);
-  const [intakeTab,setIntakeTab]=useState(0),[intakeDirty,setIntakeDirty]=useState(false);
+
   const dirty =
     !saved &&
     (notes !== (s?.notes ?? "") ||
@@ -179,9 +178,9 @@ function Editor({ id, original: s }: { id: string; original?: Session }) {
     <>
       <PatientBreadcrumb id={id} title={s ? he.Sessions011 : he.Sessions003} />
       <Heading title={s ? he.Sessions012 : he.Sessions003} />
-      <DirtyGuard dirty={dirty||intakeDirty} />
-      {type==='intake'&&<><div className="intake-tabs"><button type="button" aria-selected={intakeTab===0} onClick={()=>setIntakeTab(0)}>שאלות אינטייק</button><button type="button" aria-selected={intakeTab===1} onClick={()=>setIntakeTab(1)}>תיעוד המפגש</button></div><IntakeEditor patient={id} session={s ? String(s.id) : undefined} hasSummary={typeof s?.structured_notes?.session_summary==='string'&&!!s.structured_notes.session_summary.trim()} visible={intakeTab===0} onDirty={setIntakeDirty}/></>}
-      <div hidden={type==='intake'&&intakeTab===0}>
+      <DirtyGuard dirty={dirty} />
+      {type==='intake'&&<Link to={`/patients/${id}/intake`}>פתיחת אינטייק המטופל/ת</Link>}
+      <div>
       <form onSubmit={submit} className="panel">
         <fieldset disabled={!write || save.isPending}>
           <div className="form-row">
@@ -203,8 +202,6 @@ function Editor({ id, original: s }: { id: string; original?: Session }) {
                 required={!s}
                 value={type}
                 onChange={(e) => {
-                  if(intakeDirty&&!window.confirm("יש שינויים באינטייק שלא נשמרו. לוותר עליהם?"))return;
-                  setIntakeDirty(false);
                   setType(e.target.value);
                   setSaved(false);
                 }}
@@ -234,7 +231,7 @@ function Editor({ id, original: s }: { id: string; original?: Session }) {
         </fieldset>
         <div className="editor-footer">
           <p className="muted">{he.Sessions017}</p>
-          <button disabled={!write || save.isPending || intakeDirty || (!dirty && !!s)}>
+          <button disabled={!write || save.isPending || (!dirty && !!s)}>
             {save.isPending ? he.Patients041 : he.Sessions018}
           </button>
         </div>

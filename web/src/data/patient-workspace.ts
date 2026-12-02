@@ -119,15 +119,25 @@ export async function savePatientName(account:string,id:string,name:string) {
  if(error)throw new ApiError("names_unavailable");
  if(!data || canonical(data.patient_id??"")!==canonical(id) || typeof data.revision!=="string" || !/^\d+$/.test(data.revision) || typeof data.updated_at!=="string" || !data.updated_at || typeof data.unchanged!=="boolean")throw new ApiError("invalid_response");
 }
-export async function patientDirectory() {
+export async function patientDirectory(account = workspaceAccount()!, legacyName: (id: string) => string = () => "") {
   const done = await guard();
-  const value = await loadClinical<{ id: string; active: boolean; formulation: Patient["formulation"] }>(
+  if (workspaceAccount() !== account) throw new ApiError("stale");
+  const value = await loadClinical<{ id: string; active: boolean; formulation: Patient["formulation"]; decryptedName?: string | null }>(
     "load-patients",
     {},
     done,
   );
   done();
-  return value;
+  // Resolve the entire paginated directory before publishing any patient rows.
+  // Explicit null is authoritative; only an absent field uses the older API.
+  for (const row of value) {
+    if (Object.hasOwn(row, "decryptedName") && row.decryptedName !== null && typeof row.decryptedName !== "string") throw new ApiError("invalid_response");
+  }
+  const fallback = value.some(row => !Object.hasOwn(row, "decryptedName")) ? await patientNames(account) : {};
+  done();
+  return value.map(row => ({...row, displayName: Object.hasOwn(row, "decryptedName")
+    ? row.decryptedName ?? (legacyName(row.id) || null)
+    : fallback[canonical(row.id)] ?? (legacyName(row.id) || null)}));
 }
 export async function verifyPatient(patient: string) {
   const done = await guard();

@@ -8,8 +8,6 @@ import Supabase
 /// sessions the saved questionnaire, if any, is shown as a compact row that
 /// opens the full read-only questionnaire.
 struct SessionEditorView: View {
-    @State private var intakeTab = 0
-    @State private var intakeDirty = false
     @State private var session: Session
     let patient: Patient?
     var isNew: Bool
@@ -117,13 +115,7 @@ struct SessionEditorView: View {
     /// Whether anything would be lost by dismissing without saving: an edited
     /// date or notes, or a voice note that hasn't been transcribed into the
     /// notes yet.
-    private var savedIntakeSummary: Bool {
-        guard case .object(let analysis) = session.loadedClinicalRecord?.values["structured_notes"],
-              case .string(let text) = analysis["session_summary"] else { return false }
-        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
     private var hasUnsavedChanges: Bool {
-        if intakeDirty { return true }
         if selectedPatientID != nil { return true }
         if let initialDate, let initialNotes,
            initialDate != session.date || initialNotes != session.notes
@@ -317,7 +309,7 @@ struct SessionEditorView: View {
     }
 
     private var canSave: Bool {
-        !intakeDirty && EntitlementState.shared.canWrite &&
+        EntitlementState.shared.canWrite &&
         storePatient != nil && !isWorking && !pendingCreation && (voiceRecorder.recordingURL == nil || transcriptReady) && (isNew || hasUnsavedChanges)
     }
 
@@ -427,16 +419,6 @@ struct SessionEditorView: View {
                     }
                 }
                 sessionIdentityHeader
-                if session.type == .intake, let patient = storePatient, !store.isDemoMode {
-                    Picker("תצוגת המפגש", selection: $intakeTab) {
-                        Text("שאלות אינטייק").tag(0)
-                        Text("תיעוד המפגש").tag(1)
-                    }.pickerStyle(.segmented)
-                    IntakeView(patientID: patient.id.queryValue, sessionID: session.databaseID?.queryValue,
-                        hasSummary: savedIntakeSummary, visible: intakeTab == 0) { intakeDirty = $0 }
-                }
-                if session.type != .intake || intakeTab == 1 || store.isDemoMode || storePatient == nil {
-
                 if showsSummaryEditor {
                     VStack(alignment: .leading, spacing: 12) {
                         summaryHeading
@@ -486,7 +468,6 @@ struct SessionEditorView: View {
                         .disabled(isWorking || !EntitlementState.shared.canWrite)
                 }
 
-                }
                 if let errorMessage {
                     Section {
                         AIUsageNotice(message: errorMessage)
@@ -546,7 +527,6 @@ struct SessionEditorView: View {
                             .multilineTextAlignment(.center)
                             .accessibilityIdentifier("session.saveStatus")
                     }
-                    if intakeDirty { Text("יש לשמור את השינויים באינטייק לפני שמירת המפגש.").font(BrandTypography.footnote) }
                     Button(action: { save() }) {
                         Text(L10n.saveSessionAction)
                             .fontWeight(.semibold)
@@ -554,7 +534,7 @@ struct SessionEditorView: View {
                     }
                     .accessibilityIdentifier("session.save")
                     .buttonStyle(.pressableProminent)
-                    .disabled(!canSave || intakeDirty)
+                    .disabled(!canSave)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
@@ -1034,7 +1014,7 @@ struct SessionEditorView: View {
 
     private var compactTypeControl: AnyView {
         AnyView(Menu {
-            Picker(L10n.sessionTypeLabel, selection: Binding(get: { session.type }, set: { if !intakeDirty { session.type = $0 } })) {
+            Picker(L10n.sessionTypeLabel, selection: Binding(get: { session.type }, set: { session.type = $0 })) {
                 Text(L10n.sessionTypeNone).tag(SessionType?.none)
                 ForEach(SessionType.allCases, id: \.self) { type in
                     Text(L10n.label(for: type)).tag(SessionType?.some(type))
@@ -1052,7 +1032,7 @@ struct SessionEditorView: View {
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.headerLine, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .disabled(isWorking || intakeDirty || !EntitlementState.shared.canWrite)
+        .disabled(isWorking || !EntitlementState.shared.canWrite)
         .accessibilityLabel(L10n.sessionOptionalDetails)
         .accessibilityIdentifier("session.type"))
     }
@@ -1151,7 +1131,7 @@ struct SessionEditorView: View {
     private var typePicker: some View {
         let selectionLabel = session.type.map { L10n.label(for: $0) } ?? L10n.sessionTypeNone
         return Menu {
-            Picker(L10n.sessionTypeLabel, selection: Binding(get: { session.type }, set: { if !intakeDirty { session.type = $0 } })) {
+            Picker(L10n.sessionTypeLabel, selection: Binding(get: { session.type }, set: { session.type = $0 })) {
                 Text(L10n.sessionTypeNone).tag(SessionType?.none)
                 ForEach(SessionType.allCases, id: \.self) { type in
                     Text(L10n.label(for: type)).tag(SessionType?.some(type))

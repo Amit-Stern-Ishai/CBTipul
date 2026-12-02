@@ -3,6 +3,7 @@ import { useAuth } from "../auth/Auth";
 import { useWrite } from "../ui/hooks";
 import {
   questions,
+  unansweredQuestions,
   statuses,
   answerAt,
   emptyIntake,
@@ -10,6 +11,7 @@ import {
   suggestIntake,
   applyProposal,
   intakeMessage,
+  intakeEmptySummaryHint,
   type IntakeDocument,
   type IntakeRecord,
   type Proposal,
@@ -17,16 +19,14 @@ import {
 import "./intake.css";
 export function IntakeEditor({
   patient,
-  session,
-  hasSummary,
-  visible,
+  hasSavedSummaries,
   onDirty,
+
 }: {
   patient: string;
-  session?: string;
-  hasSummary: boolean;
-  visible: boolean;
+  hasSavedSummaries?: boolean;
   onDirty: (v: boolean) => void;
+
 }) {
   const { session: auth } = useAuth(),
     write = useWrite(),
@@ -43,9 +43,13 @@ export function IntakeEditor({
     [snapshot, setSnapshot] = useState<IntakeDocument>(),
     [aiDone, setAiDone] = useState(false),
     [conflict, setConflict] = useState(false);
+  const [operation, setOperation] = useState<"load" | "save" | "suggest">("load");
+  const [review, setReview] = useState(false);
+  const [reviewIds, setReviewIds] = useState<string[]>([]);
+  const suggesting = useRef(false);
   const generation = useRef(0),
     identity = useRef("");
-  identity.current = `${owner}|${patient}|${session}`;
+  identity.current = `${owner}|${patient}`;
   const dirty =
     loaded &&
     JSON.stringify(draft) !== JSON.stringify(record?.document ?? emptyIntake());
@@ -53,13 +57,15 @@ export function IntakeEditor({
   useEffect(() => {
     generation.current++;
     setBusy(false);
+    suggesting.current = false;
     setProposals([]);
-    setAiDone(false);
+    setAiDone(false); setReview(false); setReviewIds([]);
     return () => {
       generation.current++;
     };
-  }, [owner, patient, session]);
+  }, [owner, patient]);
   async function run(action: "load" | "save") {
+    setOperation(action);
     const g = generation.current,
       key = identity.current;
     setBusy(true);
@@ -78,7 +84,7 @@ export function IntakeEditor({
       setLoaded(true);
       setConflict(false);
       setProposals([]);
-      setAiDone(false);
+      setAiDone(false); setReview(false); setReviewIds([]);
       if (action === "save") setSuccess("האינטייק נשמר");
     } catch (e) {
       if (g === generation.current) {
@@ -94,8 +100,13 @@ export function IntakeEditor({
     setDraft(emptyIntake());
     setRecord(undefined);
     void run("load");
-  }, [owner, patient, session]);
+  }, [owner, patient]);
   async function suggest() {
+    if (busy || suggesting.current) return;
+    if (hasSavedSummaries === false) { setSuccess(intakeEmptySummaryHint); return; }
+    if (!loaded) return;
+    suggesting.current = true; setOperation("suggest");
+    setSuccess("");
     const g = generation.current,
       key = identity.current,
       d = draft;
@@ -106,43 +117,41 @@ export function IntakeEditor({
     try {
       const p = await suggestIntake(
         patient,
-        session!,
         d,
         () => g === generation.current && key === identity.current,
       );
       if (g === generation.current && key === identity.current) {
         setSnapshot(d);
         setProposals(p);
-        setAiDone(true);
+        setAiDone(true); setReview(p.length > 0); setOpen(false); setReviewIds(p.map(x => x.question_id));
       }
     } catch (e) {
       if (g === generation.current) setError(intakeMessage(e));
     } finally {
-      if (g === generation.current) setBusy(false);
+      if (g === generation.current) { setBusy(false); suggesting.current = false; }
     }
   }
   function apply(p: Proposal, text: string) {
     try {
       setDraft(applyProposal(draft, snapshot!, p, text));
       setProposals(proposals.filter((x) => x !== p));
-      setSuccess("");
+      setSuccess("ההצעה נוספה לתשובה. יש לשמור את האינטייק.");
     } catch (e) {
       setError(intakeMessage(e));
     }
   }
   return (
-    <section className="intake" hidden={!visible} aria-label="שאלות אינטייק">
+    <section className="intake" aria-label="שאלות אינטייק">
       <div className="intake-toolbar">
         <div>
-          <h2>שאלות אינטייק</h2>
-          <p className="muted">אפשר להמשיך מאותה נקודה בכל מפגש אינטייק.</p>
+          <p className="muted">{dirty ? "שינויים שלא נשמרו" : record?.revision ? "האינטייק מעודכן" : "אפשר לשמור גם חלק מהתשובות"}</p>
         </div>
         <button
           type="button"
           disabled={!write || busy || !loaded || conflict}
           onClick={() => void run("save")}
         >
-          {busy ? "טוען…" : "שמירה"}
+          {busy && operation === "save" ? "שומר…" : "שמירת אינטייק"}
         </button>
       </div>
       {error && (
@@ -152,59 +161,46 @@ export function IntakeEditor({
             type="button"
             disabled={busy}
             onClick={() => {
-              if (
-                !dirty ||
-                confirm("לטעון את הגרסה השמורה במקום השינויים כאן?")
-              )
-                void run("load");
+              if (conflict) {
+                if (!dirty || confirm("לטעון את הגרסה השמורה במקום השינויים כאן?")) void run("load");
+              } else if (operation === "suggest") void suggest();
+              else void run(operation);
             }}
           >
-            {conflict ? "טעינת הגרסה העדכנית" : "טעינה מחדש"}
+            {conflict ? "טעינת הגרסה העדכנית" : "ניסיון נוסף"}
           </button>
         </div>
       )}
       {success && <p role="status">{success}</p>}
+      <button type="button" className="secondary intake-suggest"
+        data-unavailable={hasSavedSummaries === false || undefined}
+        title={hasSavedSummaries === false ? intakeEmptySummaryHint : undefined}
+        disabled={busy || !write} onClick={() => void suggest()}>
+        {busy && operation === "suggest" ? "מחפש הצעות בסיכומי המפגשים…" : "הציעו תשובות מסיכומי המפגשים"}
+      </button>
+      {busy && <p role="status" className="muted">{operation === "suggest" ? "אפשר יהיה לבדוק כל הצעה לפני הוספתה." : operation === "load" ? "טוען את האינטייק…" : "שומר…"}</p>}
       {loaded && (
         <>
-          <nav className="intake-sections" aria-label="נושאי האינטייק">
-            {[...new Set(questions.map((q) => q.section))].map((s) => (
-              <button
-                type="button"
-                key={s}
-                aria-pressed={!open && section === s}
-                onClick={() => {
-                  setSection(s);
-                  setOpen(false);
-                }}
-              >
-                {s}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={open}
-              onClick={() => setOpen(true)}
-            >
-              נושאים פתוחים
-            </button>
+          <nav className="intake-sections" aria-label="תצוגת האינטייק">
+            <button type="button" aria-pressed={!open && !review} onClick={() => {setOpen(false);setReview(false)}}>לפי נושא</button>
+            <button type="button" aria-pressed={open} onClick={() => {setOpen(true);setReview(false)}}>נושאים פתוחים</button>
+            {aiDone && reviewIds.length > 0 && <button type="button" aria-pressed={review} onClick={() => {setReview(true);setOpen(false)}}>הצעות ({proposals.length})</button>}
           </nav>
-          {hasSummary && session && (
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy || !write}
-              onClick={() => void suggest()}
-            >
-              הציעו תשובות מהסיכום
-            </button>
-          )}
+          {!open && !review && <label className="intake-topic">נושא
+            <select aria-label="נושא" value={section} onChange={e => setSection(e.target.value)}>
+              {[...new Set(questions.map(q => q.section))].map(s => {
+                const count = proposals.filter(p => questions.some(q => q.id === p.question_id && q.section === s)).length;
+                return <option key={s} value={s}>{s}{count ? ` · ${count} הצעות לבדיקה` : ""}</option>;
+              })}
+            </select>
+          </label>}
           {aiDone && proposals.length === 0 && (
             <p role="status">אין הצעות נוספות לבדיקה</p>
           )}
-          <h3>{open ? "נושאים פתוחים" : section}</h3>
+          {review && proposals.length > 0 && !success && <p className="muted">בדקו והוסיפו לתשובות. לאחר הבדיקה, לחצו על שמירת אינטייק.</p>}
           {questions
             .filter((q) =>
-              open
+              review ? reviewIds.includes(q.id) : open
                 ? ["unanswered", "follow_up"].includes(
                     answerAt(draft, q.id).status,
                   )
@@ -262,7 +258,7 @@ export function IntakeEditor({
                       <ProposalRow
                         key={p.question_id}
                         proposal={p}
-                        current={a.answer}
+                        skip={() => setProposals(proposals.filter(x => x !== p))}
                         disabled={!write || busy}
                         apply={(t) => apply(p, t)}
                       />
@@ -270,28 +266,21 @@ export function IntakeEditor({
                 </div>
               );
             })}
+          <section className="intake-unanswered" aria-label="שאלות שטרם נענו">
+            <h3>שאלות שטרם נענו</h3>
+            {unansweredQuestions(draft).length === 0 ? <p>כל השאלות הרלוונטיות נענו.</p> :
+              <ul>{unansweredQuestions(draft).map(q => <li key={q.id}><button type="button" className="secondary" onClick={() => {
+                setOpen(false);setReview(false);setSection(q.section);
+                requestAnimationFrame(() => { const field=document.getElementById(`intake-${q.id}`); field?.focus(); field?.scrollIntoView({block:"center"}); });
+              }}>{q.label}</button></li>)}</ul>}
+          </section>
           {open &&
             !questions.some((q) =>
               ["unanswered", "follow_up"].includes(
                 answerAt(draft, q.id).status,
               ),
             ) && <p>אין נושאים פתוחים</p>}
-          {proposals.some(
-            (p) =>
-              !questions.some(
-                (q) =>
-                  q.id === p.question_id &&
-                  (open
-                    ? ["unanswered", "follow_up"].includes(
-                        answerAt(draft, q.id).status,
-                      )
-                    : q.section === section),
-              ),
-          ) && (
-            <p className="muted">
-              יש הצעות גם בנושאים נוספים. עברו ביניהם כדי לעיין.
-            </p>
-          )}
+
         </>
       )}
     </section>
@@ -299,12 +288,12 @@ export function IntakeEditor({
 }
 function ProposalRow({
   proposal: p,
-  current,
+  skip,
   disabled,
   apply,
 }: {
   proposal: Proposal;
-  current: string;
+  skip: () => void;
   disabled: boolean;
   apply: (text: string) => void;
 }) {
@@ -312,22 +301,9 @@ function ProposalRow({
     [text, setText] = useState(p.text);
   return (
     <aside className="intake-proposal">
-      <strong>
-        {p.kind === "conflict" ? "הצעה לבדיקה — קיימת סתירה" : "הצעה מהסיכום"}
-      </strong>
-      {p.kind !== "fill" && (
-        <div className="intake-compare">
-          <div>
-            <small>התשובה הקיימת</small>
-            <p>{current || "ללא תשובה"}</p>
-          </div>
-          <div>
-            <small>הטקסט המוצע</small>
-            <p>{p.text}</p>
-          </div>
-        </div>
-      )}
-      {p.kind === "fill" && <p>{p.text}</p>}
+      {p.kind === "conflict" && <strong>נדרשת בדיקה — קיימת סתירה</strong>}
+      <small>{p.kind === "append" ? "תוספת מוצעת לתשובה" : p.kind === "conflict" ? "השוו לתשובה שלכם למעלה" : "תשובה מוצעת"}</small>
+      <p>{p.text}</p>
       <details>
         <summary>על סמך מה?</summary>
         <p>{p.excerpt}</p>
@@ -347,21 +323,16 @@ function ProposalRow({
           <div className="intake-actions">
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || !text.trim()}
               onClick={() => apply(text)}
             >
               {p.kind === "append" ? "הוספה לתשובה" : "מילוי התשובה"}
             </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setEdit(!edit)}
-            >
-              עריכה לפני הוספה
-            </button>
+            {!edit && <button type="button" className="secondary" disabled={disabled} onClick={() => setEdit(true)}>עריכה לפני הוספה</button>}
           </div>
         </>
       )}
+      <button type="button" className="secondary" disabled={disabled} onClick={skip}>דילוג על ההצעה</button>
     </aside>
   );
 }

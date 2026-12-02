@@ -149,7 +149,7 @@ class CbTipulApp : Application() {
         demoClinicStore = DemoClinicStore(this)
         val anonymizer = ClinicalTextAnonymizer(client, aiConsentStore)
         val nameSync = com.cbtipul.app.data.PatientNameSync.live(client, formDrafts, applicationScope) { id -> identityStore.legacyName(com.cbtipul.app.model.DatabaseId.Text(id)) }
-        nameSync.removeConfirmedLegacy = { id -> identityStore.removeConfirmedLegacy(id) }
+        nameSync.removeConfirmedLegacy = { id, expected -> identityStore.removeConfirmedLegacy(id, expected) }
         identityStore.resolvedName = { id -> nameSync.displayed(id.queryValue, null) }
         applicationScope.launch {
             kotlinx.coroutines.flow.combine(
