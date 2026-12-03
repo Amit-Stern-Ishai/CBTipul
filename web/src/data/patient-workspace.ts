@@ -307,7 +307,6 @@ export async function savePatientSession(
   const done = await guard(true);
 
   if (id && (!record || record.id !== id)) throw new ApiError("record_changed");
-  if (!id && !type) throw new ApiError("invalid");
   const content: Record<string, unknown> = {
     session_date: dateOnly(date),
     type: type || null,

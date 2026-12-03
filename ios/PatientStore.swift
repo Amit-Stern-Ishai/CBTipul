@@ -759,7 +759,6 @@ final class PatientStore {
         saveCachedPatients()
     }
     private func saveEncryptedSession(_ session: Session, patient: Patient? = nil, beforeSave: (() throws -> Void)?) async throws {
-        if patient != nil && session.type == nil { throw ClientFailure.validation }
         var changes: [String: AnyJSON] = ["session_date": .string(Self.dateOnlyFormatter.string(from: session.date)),
             "notes": .string(session.notes), "type": try clinicalJSON(session.type)]
         // Only a changed analysis replaces the server analysis; supplying changed notes

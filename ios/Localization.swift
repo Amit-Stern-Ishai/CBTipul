@@ -160,7 +160,7 @@ enum L10n {
     static let diaryOriginalThoughts = "המחשבות שכתבתי"
     static let diaryRemoveThoughtConfirm = "להסיר את המחשבה שכתבתם?"
     static let diaryRemoveThoughtAction = "הסרת המחשבה"
-    static let diaryFeelingsPickerHint = "בחרו רגש כדי להוסיף אותו. אפשר להוסיף רגשות נוספים בהמשך."
+    static let diaryFeelingsPickerHint = "אפשר לבחור כמה רגשות. בסיום לחצו על סיום."
     static let diaryRatingAdjust = "אפשר לגרור את המחוון כדי לדייק."
 
     static let diaryRatingChoose = "בחרו אחוזים. לאחר הבחירה אפשר לדייק בעזרת המחוון."

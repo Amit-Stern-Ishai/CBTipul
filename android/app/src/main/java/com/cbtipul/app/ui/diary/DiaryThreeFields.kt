@@ -149,7 +149,6 @@ fun DiaryThreeDraftFields(draft: DiaryThreeEntryDraft, attempted: Boolean, error
     }
     if (pickingFeelings) DiaryFeelingPickerSheet(draft.feelings.map { it.name }.toSet(), onPick = { name ->
         if (draft.feelings.none { it.name == name }) onChange(draft.copy(feelings = draft.feelings + DiaryThreeFeelingDraft(name = name)))
-        pickingFeelings = false
     }, onDismiss = { pickingFeelings = false })
 }
 

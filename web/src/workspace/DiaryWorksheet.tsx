@@ -125,6 +125,7 @@ export function FeelingPicker({
     if (disabled) picker.current?.hidePopover();
   }, [disabled]);
   const pick = (name: string) => {
+    if (disabled || values.length >= 100) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError("יש להזין שם לרגש.");
@@ -142,7 +143,10 @@ export function FeelingPicker({
         ? { name: trimmed, intensityBefore: null, intensityAfter: null }
         : { name: trimmed, intensity: 80 },
     ]);
-    close();
+    setError("");
+    setCustom("");
+    setCustomOpen(false);
+    search.current?.focus();
   };
   const needle = query.trim();
   return (
@@ -177,15 +181,16 @@ export function FeelingPicker({
           <button
             type="button"
             className="ww-text-button"
-            aria-label="סגירת בחירת רגש"
+            aria-label="סיום בחירת רגשות"
             onClick={close}
           >
-            <X size={20} />
+            סיום
           </button>
         </div>
         <p className="ww-quiet">
-          בחרו רגש כדי להוסיף אותו. אפשר להוסיף רגשות נוספים בהמשך.
+          אפשר לבחור כמה רגשות. בסיום לחצו על סיום.
         </p>
+        <p className="ww-quiet" role="status">נבחרו {selected.size} רגשות</p>
         <label htmlFor={`${id}-search`}>חיפוש רגש</label>
         <input
           ref={search}

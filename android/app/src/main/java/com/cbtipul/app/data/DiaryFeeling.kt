@@ -39,6 +39,7 @@ object DiaryFeelingVocabulary {
         DiaryFeelingGroup("חוסר תקווה", listOf("חסר תקווה", "מיואש", "פסימי", "ייאוש")),
         DiaryFeelingGroup("תסכול", listOf("מתוסכל", "תקוע", "מובס", "מנוצח")),
         DiaryFeelingGroup("כעס", listOf("כועס", "ממורמר", "רגוז", "מעוצבן", "זועם", "רותח", "פגוע")),
+        DiaryFeelingGroup("רגשות חיוביים", listOf("שמח", "רגוע", "נרגש", "מלא תקווה", "גאה", "בטוח", "אהוב", "שייך", "אסיר תודה", "מרוצה", "סקרן", "נלהב")),
     )
 
     val allNames: List<String> = groups.flatMap { it.feelings }

@@ -18,14 +18,12 @@ class SessionEditorDraftTest {
         assertNull(draft.baselineStructured)
     }
 
-    @Test fun newSessionRequiresTypeBeforeSendingSave() {
-        assertTrue(com.cbtipul.app.ui.patients.requiresSessionTypeForSave(true, false, null))
-        assertFalse(com.cbtipul.app.ui.patients.requiresSessionTypeForSave(true, false, SessionType.Intake))
-        assertFalse(com.cbtipul.app.ui.patients.requiresSessionTypeForSave(false, false, null))
-        assertFalse(com.cbtipul.app.ui.patients.requiresSessionTypeForSave(true, true, null))
+    @Test fun newSessionWithoutTypePreservesSummaryAndSendsNullType() {
         val draft = SessionEditorViewModel().getOrCreate(Session(notes = "Synthetic completed transcript"))
-        draft.type = SessionType.Intake
+        assertNull(draft.snapshot().type)
         assertEquals("Synthetic completed transcript", draft.snapshot().notes)
+        val body = PatientRepository.sessionWriteBody(draft.date, draft.notes, draft.type)
+        assertEquals(kotlinx.serialization.json.JsonNull, body["type"])
     }
 
     @Test fun clearedSummaryWritesExplicitNullInsteadOfOmittingTheUpdate() = kotlinx.coroutines.runBlocking {

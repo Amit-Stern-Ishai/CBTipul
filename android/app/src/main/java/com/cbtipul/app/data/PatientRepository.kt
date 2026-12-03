@@ -287,7 +287,6 @@ class PatientRepository(
         persistCache()
     }
     private suspend fun saveEncryptedSession(session: Session, patientId: DatabaseId? = null, beforeInsert: (String) -> Unit = {}) {
-        if (patientId != null && session.type == null) throw SummaryFailure(SummaryFailure.Kind.SessionType)
         val changes = sessionWriteBody(session.date, session.notes, session.type, patientId).toMutableMap()
         session.loadedClinicalRecord?.let { baseline ->
             val row = json.decodeFromJsonElement<SessionRow>(baseline)

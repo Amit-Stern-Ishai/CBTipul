@@ -175,6 +175,5 @@ private fun CoreBeliefFields(draft: CoreBeliefWorksheet, editing: Boolean, enabl
     OutlinedButton(enabled=enabled,onClick={picking=true}) { Text("הוספת רגש") }
     if(picking && enabled) DiaryFeelingPickerSheet(names.toSet(),onPick={name ->
         if(name !in names) change((names+name).joinToString("\n"))
-        picking=false
     },onDismiss={picking=false})
 }

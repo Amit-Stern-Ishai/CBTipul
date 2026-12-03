@@ -216,6 +216,7 @@ enum DiaryFeelingVocabulary {
             title: "כעס",
             feelings: ["כועס", "ממורמר", "רגוז", "מעוצבן", "זועם", "רותח", "פגוע"]
         ),
+        DiaryFeelingGroup(title: "רגשות חיוביים", feelings: ["שמח", "רגוע", "נרגש", "מלא תקווה", "גאה", "בטוח", "אהוב", "שייך", "אסיר תודה", "מרוצה", "סקרן", "נלהב"]),
     ]
 
     static let allNames: [String] = groups.flatMap(\.feelings)

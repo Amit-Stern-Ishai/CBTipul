@@ -303,7 +303,6 @@ export const api = {
     previous?: Session,
   ) {
     const done = await guard(true);
-    if (!id && !type) throw new ApiError('invalid');
 
     if (id && (!previous || previous.id !== id))
       throw new ApiError("record_changed");

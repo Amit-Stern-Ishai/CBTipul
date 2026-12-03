@@ -85,7 +85,7 @@ struct ClinicalRepositoryIntegrationTests {
         #expect(patient.sessions.first?.loadedClinicalRecord?.version == "session-v1")
         _ = try await store.loadQuestionnaires(for: patient)
         let session = CBTipul.Session()
-        session.type = .intake
+        session.type = nil
         session.notes = "synthetic original text"
         try await store.addSession(session, for: patient)
         #expect(session.notes == "synthetic original text")
@@ -109,6 +109,7 @@ struct ClinicalRepositoryIntegrationTests {
         }
         let saves = requests.filter { $0.path == "/functions/v1/save-session" }
         #expect(saves.count == 2)
+        #expect((saves.first?.body["changes"] as? [String: Any])?["type"] is NSNull)
         #expect((saves.first?.body["changes"] as? [String: Any])?["notes"] as? String == "synthetic original text")
         #expect(!requests.contains { $0.path.hasPrefix("/rest/v1/") })
         #expect(!requests.contains { $0.body["operation"] != nil })

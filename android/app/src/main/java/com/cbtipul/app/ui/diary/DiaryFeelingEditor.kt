@@ -154,7 +154,6 @@ fun DiaryFeelingsEditor(
                 if (name.isNotEmpty() && name !in selectedNames) {
                     onChange(drafts + DiaryFeelingDraft(name = name))
                 }
-                showPicker = false
             },
             onDismiss = { showPicker = false },
         )
@@ -278,9 +277,10 @@ internal fun DiaryFeelingPickerSheet(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel), color = colors.gold)
+                    Text("סיום", color = colors.gold)
                 }
             }
+            Text("נבחרו ${selectedNames.size} רגשות", color = colors.textBody, fontSize = 14.sp)
             Text(stringResource(R.string.diary_feelings_picker_hint), color = colors.textBody, fontSize = 14.sp)
             OutlinedTextField(value = query,
                 onValueChange = { query = it },
@@ -352,6 +352,8 @@ internal fun DiaryFeelingPickerSheet(
                                         trimmed in selectedNames -> alreadySelected
                                         else -> {
                                             onPick(trimmed)
+                                            customText = ""
+                                            isEnteringCustom = false
                                             null
                                         }
                                     }

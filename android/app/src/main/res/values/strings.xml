@@ -998,7 +998,7 @@
     <string name="diary_original_thoughts">המחשבות שכתבתי</string>
     <string name="diary_remove_thought_confirm">להסיר את המחשבה שכתבתם?</string>
     <string name="diary_remove_thought_action">הסרת המחשבה</string>
-    <string name="diary_feelings_picker_hint">בחרו רגש כדי להוסיף אותו. אפשר להוסיף רגשות נוספים בהמשך.</string>
+    <string name="diary_feelings_picker_hint">אפשר לבחור כמה רגשות. בסיום לחצו על סיום.</string>
     <string name="diary_rating_adjust">אפשר לגרור את המחוון כדי לדייק.</string>
     <string name="diary_five_parts_optional">5 חלקים · החלק האחרון לבחירה</string>
     <string name="patient_invitation_email_html"><![CDATA[

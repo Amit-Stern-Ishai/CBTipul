@@ -193,7 +193,6 @@ fun SessionEditorScreen(
     var summarySaveRevision by remember(editorDraft) { mutableStateOf<Int?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var typeExpanded by remember { mutableStateOf(false) }
-    var pendingTypeSave by remember { mutableStateOf<Boolean?>(null) }
     var showDelete by remember { mutableStateOf(false) }
     var showDeleteCode by remember { mutableStateOf(false) }
     var showDiscard by remember { mutableStateOf(false) }
@@ -295,16 +294,12 @@ fun SessionEditorScreen(
         voiceEligible = !isDemo && owner != null && recoveryApp.preferences.run { discoverySeen(owner, "voice"); discovery.eligible(owner, "voice") }
         voicePending = voiceEligible && recoveryApp.preferences.discovery.pending.value.any { it.account.equals(owner, true) && it.feature == "voice" && it.patient == patient?.id?.queryValue }
     }
-    val discoveryBlocked = busy || showingNotesEditor || showDatePicker || typeExpanded || pendingTypeSave != null || showDelete || showDeleteCode || showDiscard || showAllFollowUps || overflow || confirmRetry || confirmDraftDelete || localError != null || allowanceMessage != null
+    val discoveryBlocked = busy || showingNotesEditor || showDatePicker || typeExpanded || showDelete || showDeleteCode || showDiscard || showAllFollowUps || overflow || confirmRetry || confirmDraftDelete || localError != null || allowanceMessage != null
     LaunchedEffect(discoveryBlocked) { onDiscoveryBlocked(discoveryBlocked) }
     DisposableEffect(Unit) { onDispose { onDiscoveryBlocked(false) } }
     val canSave = canWrite && patient != null && !busy && !editorDraft.pendingCreation && (editorDraft.audioName == null || editorDraft.transcriptReady) && (isNew || hasUnsavedChanges)
     fun persist(leave: Boolean) {
         if (!canSave) return
-        if (requiresSessionTypeForSave(isNew, isDemo, type)) {
-            pendingTypeSave = leave
-            return
-        }
         if (owner != recoveryApp.authRepository.currentUserId()) return
         onManualSave()
         if (!editorDraft.persistRecovery()) return
@@ -444,30 +439,6 @@ fun SessionEditorScreen(
             confirmButton = { TextButton(onClick = {
                 if (editorDraft.clearAudio(context) && editorDraft.clearRecovery(close = true)) { recorder.discard(); onBack() }
             }) { Text("מחיקת הטיוטה") } }, dismissButton = { TextButton(onClick = { confirmDraftDelete = false }) { Text("ביטול") } })
-    }
-
-    if (pendingTypeSave != null) {
-        AlertDialog(
-            onDismissRequest = { pendingTypeSave = null },
-            title = { Text("בחירת סוג מפגש") },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    Text("בחרו סוג מפגש כדי לשמור את הסיכום.", color = colors.textBody)
-                    SessionType.entries.forEach { option ->
-                        TextButton(onClick = { type = option }, modifier = Modifier.fillMaxWidth()) {
-                            Text((if (type == option) "✓ " else "") + stringResource(option.labelRes()), color = colors.textBright)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(enabled = type != null, onClick = {
-                val leave = pendingTypeSave ?: return@TextButton
-                pendingTypeSave = null
-                persist(leave)
-            }) { Text("שמירה") } },
-            dismissButton = { TextButton(onClick = { pendingTypeSave = null }) { Text("ביטול") } },
-            containerColor = colors.surface,
-        )
     }
 
     if (showingNotesEditor) {

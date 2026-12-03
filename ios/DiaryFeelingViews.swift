@@ -136,6 +136,8 @@ struct DiaryFeelingPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var layoutDirection
 
+    @State private var addedNames: Set<String> = []
+    private var selected: Set<String> { selectedNames.union(addedNames) }
     @State private var query = ""
     @State private var isEnteringCustom = false
     @State private var customText = ""
@@ -147,6 +149,7 @@ struct DiaryFeelingPickerSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Text(L10n.diaryFeelingsPickerHint).font(BrandTypography.subheadline).foregroundStyle(Theme.textBody)
+                    Text("נבחרו \(selected.count) רגשות").font(BrandTypography.footnote).foregroundStyle(Theme.textBody)
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         groupedVocabulary
                     } else {
@@ -165,7 +168,7 @@ struct DiaryFeelingPickerSheet: View {
             .searchable(text: $query, prompt: L10n.diaryFeelingSearchPrompt)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }
+                    Button("סיום") { dismiss() }
                 }
             }
         }
@@ -177,7 +180,7 @@ struct DiaryFeelingPickerSheet: View {
     private var groupedVocabulary: some View {
         VStack(alignment: .leading, spacing: 18) {
             ForEach(DiaryFeelingVocabulary.groups) { group in
-                let available = group.feelings.filter { !selectedNames.contains($0) }
+                let available = group.feelings.filter { !selected.contains($0) }
                 if !available.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(group.title)
@@ -192,7 +195,7 @@ struct DiaryFeelingPickerSheet: View {
 
     private var searchResults: some View {
         let matches = DiaryFeelingVocabulary.matching(query)
-            .filter { !selectedNames.contains($0) }
+            .filter { !selected.contains($0) }
         return Group {
             if matches.isEmpty {
                 Text(L10n.diaryFeelingSearchEmpty)
@@ -252,9 +255,12 @@ struct DiaryFeelingPickerSheet: View {
 
     private func pick(_ name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !selectedNames.contains(trimmed) else { return }
+        guard !trimmed.isEmpty, !selected.contains(trimmed) else { return }
+        addedNames.insert(trimmed)
         onPick(trimmed)
-        dismiss()
+        isEnteringCustom = false
+        customText = ""
+        customError = nil
     }
 
     private func submitCustom() {
@@ -263,12 +269,15 @@ struct DiaryFeelingPickerSheet: View {
             customError = L10n.diaryCustomFeelingEmpty
             return
         }
-        if selectedNames.contains(trimmed) {
+        if selected.contains(trimmed) {
             customError = L10n.diaryFeelingAlreadySelected
             return
         }
+        addedNames.insert(trimmed)
         onPick(trimmed)
-        dismiss()
+        isEnteringCustom = false
+        customText = ""
+        customError = nil
     }
 }
 

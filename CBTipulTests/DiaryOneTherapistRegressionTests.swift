@@ -5,6 +5,12 @@ import Supabase
 
 @MainActor
 struct DiaryOneTherapistRegressionTests {
+    @Test func positiveFeelingsFollowExistingVocabulary() {
+        #expect(DiaryFeelingVocabulary.groups.last?.title == "רגשות חיוביים")
+        #expect(DiaryFeelingVocabulary.matching("שמח") == ["שמח"])
+        #expect(Set(DiaryFeelingVocabulary.allNames).count == DiaryFeelingVocabulary.allNames.count)
+        #expect(DiaryFeelingDraft(persisted: .init(name: "שמח", intensity: 0)).intensity == 0)
+    }
     @Test func automaticThoughtsFeelingsAndTherapistCRUDRemainUnchanged() async throws {
         await EntitlementTestIsolation.acquire()
         defer { EntitlementTestIsolation.release() }

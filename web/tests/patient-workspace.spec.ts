@@ -412,6 +412,7 @@ test('shared new diary saves once, keeps mode and protects tab navigation',async
  await page.locator('[data-part="behaviour"] textarea').first().fill('פעולה סינתטית');
  await page.getByRole('button',{name:'הוספת רגש',exact:true}).click();
  await page.locator('.ww-feeling-picker:popover-open').getByRole('button',{name:'עצוב',exact:true}).click();
+ await page.getByRole('button',{name:'סיום בחירת רגשות',exact:true}).click();
  await page.locator('.pw-tabs').getByRole('link',{name:'שאלונים',exact:true}).click();
  await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('dialog').getByRole('button').first().click();
  await expect(page.locator('[data-part="event"] textarea')).toHaveValue('אירוע חדש סינתטי');
@@ -593,9 +594,9 @@ test('core belief worksheet partial saves, published snapshot, conflict, focused
  await page.getByLabel('עכשיו — מחוון',{exact:true}).first().fill('0');
  await page.getByRole('button',{name:'הוספת רגש',exact:true}).first().click();
  await page.getByRole('button',{name:'מודאג',exact:true}).click();
- await page.getByRole('button',{name:'הוספת רגש',exact:true}).first().click();
  await expect(page.locator('[popover]:popover-open').getByRole('button',{name:'מודאג',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'עצוב',exact:true}).click();
+ await page.getByRole('button',{name:'סיום בחירת רגשות',exact:true}).click();
  await page.getByRole('button',{name:'הסרת רגש: עצוב',exact:true}).click();
  await page.screenshot({animations:'disabled',path:info.outputPath('core-focused.png')});
  await page.getByRole('button',{name:'תצוגה מלאה',exact:true}).click();await expect(page.getByLabel('האמונה',{exact:true}).first()).toHaveValue('A — לפעמים אני חושב שעליי להצליח בכל דבר');
@@ -797,4 +798,26 @@ test('standalone intake known empty history shows hint without AI request; share
  await page.getByRole('button',{name:'הציעו תשובות מסיכומי המפגשים'}).click();await expect(page.getByRole('status')).toContainText('יש לשמור לפחות סיכום מפגש אחד');expect(ai).toBe(0);
  const before=f.requests.filter(r=>r.path.endsWith('/patient-intake')).length;
  await page.goto(`/app/shared/${patient}/intake`);await expect(page.locator('.intake')).toHaveCount(0);expect(f.requests.filter(r=>r.path.endsWith('/patient-intake'))).toHaveLength(before);
+});
+
+ test('new session saves without a type and keeps it null on reopen',async({context,page})=>{
+ const f=await fixture(context);await page.goto(`/app/patients/${patient}/sessions?new=1`);
+ await page.getByLabel('סיכום הפגישה',{exact:true}).fill('סיכום סינתטי ללא סוג');
+ await page.getByRole('button',{name:'שמירה בתיק המטופל/ת',exact:true}).click();
+ await expect(page.getByText('הרשומה נשמרה בתיק המטופל/ת',{exact:true})).toBeVisible();
+ const saves=f.requests.filter(r=>r.path.endsWith('/save-session'));expect(saves).toHaveLength(1);expect((saves[0].body?.changes as any).type).toBeNull();expect(f.records.Sessions[0].notes).toBe('סיכום סינתטי ללא סוג');
+ await page.goto(`/app/patients/${patient}/sessions?entry=created`);await expect(page.locator('.pw-session-editor select')).toHaveValue('');await expect(page.getByLabel('סיכום הפגישה',{exact:true})).toHaveValue('סיכום סינתטי ללא סוג');
+ });
+
+for(const type of ['diary_one','diary_two','diary_three'])test(`feeling picker stays open for negative positive and custom selections ${type}`,async({context,page},info)=>{
+ await fixture(context);await openEntry(page,type,true);await page.getByRole('button',{name:'תצוגה מלאה',exact:true}).click();
+ await page.getByRole('button',{name:'הוספת רגש',exact:true}).click();const picker=page.locator('.ww-feeling-picker:popover-open');
+ await expect(picker.getByRole('heading',{level:3}).last()).toHaveText('רגשות חיוביים');
+ await picker.getByRole('button',{name:'מודאג',exact:true}).focus();await page.keyboard.press('Enter');await expect(picker).toBeVisible();
+ await picker.getByRole('button',{name:'שמח',exact:true}).click();await expect(picker).toBeVisible();await expect(picker.getByRole('button',{name:'שמח',exact:true})).toHaveCount(0);
+ await picker.getByRole('button',{name:'רגש אחר',exact:true}).click();await picker.getByLabel('שם הרגש',{exact:true}).fill('רגש סינתטי');await picker.getByRole('button',{name:'הוספה',exact:true}).click();await expect(picker).toBeVisible();
+ await expect(picker.getByRole('status')).toContainText('נבחרו 4 רגשות');
+ if(type==='diary_one'){await picker.getByRole('heading',{name:'רגשות חיוביים',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('feelings-desktop.png')});await page.setViewportSize({width:390,height:844});await picker.getByRole('heading',{name:'רגשות חיוביים',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('feelings-narrow.png')});}
+ await picker.getByRole('button',{name:'סיום בחירת רגשות',exact:true}).click();await expect(picker).toHaveCount(0);await expect(page.getByRole('button',{name:'הוספת רגש',exact:true})).toBeFocused();
+ await page.getByRole('button',{name:'הוספת רגש',exact:true}).click();await expect(picker.getByRole('button',{name:'מודאג',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');await expect(picker).toHaveCount(0);
 });

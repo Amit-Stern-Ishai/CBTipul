@@ -11,6 +11,12 @@ import java.util.Date
 import java.util.UUID
 
 class DiaryOneAutomaticThoughtsTest {
+    @Test fun positiveFeelingsFollowExistingVocabulary() {
+        assertEquals("רגשות חיוביים", DiaryFeelingVocabulary.groups.last().title)
+        assertEquals(listOf("שמח"), DiaryFeelingVocabulary.matching("שמח"))
+        assertEquals(DiaryFeelingVocabulary.allNames.size, DiaryFeelingVocabulary.allNames.toSet().size)
+        assertEquals(0, DiaryFeelingDraft(DiaryFeeling("שמח", 0)).intensity)
+    }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = true }
 
     @Test
