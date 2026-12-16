@@ -52,6 +52,8 @@ class CbTipulApp : Application() {
         )
     }
     val formDrafts by lazy { com.cbtipul.app.data.DeviceFormDraftStore(this) }
+    lateinit var googleCalendarDebug: com.cbtipul.app.data.GoogleCalendarDebug
+        private set
     lateinit var preferences: AppPreferences
         private set
     lateinit var authRepository: AuthRepository
@@ -111,6 +113,7 @@ class CbTipulApp : Application() {
         applicationScope.launch { appVersion.check(coldLaunch = true) }
         preferences = AppPreferences(this)
         val client = createCbTipulSupabaseClient()
+        googleCalendarDebug = com.cbtipul.app.data.GoogleCalendarDebug(client)
         val identityStore = PatientIdentityStore(this)
         authRepository = AuthRepository(client,
             browserPreferences = getSharedPreferences("browser_auth", MODE_PRIVATE),

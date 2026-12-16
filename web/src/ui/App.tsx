@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useEffect, useState, useRef, lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter, RouterProvider, Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "../auth/Auth";
@@ -20,6 +20,8 @@ import { AIConsentPrompt } from "./AIConsentPrompt";
 
 import nav from "../site-navigation.json";
 
+const GoogleCalendarDebug = lazy(()=>import("./GoogleCalendarDebug"));
+
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, gcTime: 300_000 }, mutations: { retry: false } } });
 
 function Gate() {
@@ -32,7 +34,7 @@ function Gate() {
   if (access.isPending) return <Loading />;
   if (access.isError && !access.data) return <main className="gate"><ErrorBox error={access.error} retry={() => void access.refetch()} /><button onClick={() => void logout()}>{he.Profile001}</button></main>;
   if (!therapistAllowed(session.user, access.data ?? null)) return <Denied logout={logout} />;
-  return <ConsentBoundary key={id} account={id!} type="terms_privacy" title={he.App001} description={he.App002} accept={he.App003} decline={logout} declineLabel={he.Profile001} wording={<><details open><summary>{he.Login024}</summary><p className="prose">{legal.termsBody}</p></details><details><summary>{he.Login025}</summary><p className="prose">{legal.privacyBody}</p></details></>}><AIConsentPrompt account={id!}/><Outlet context={{ account: id, canWrite: access.data?.entitlement?.access === "full", logout }} /></ConsentBoundary>;
+  return <ConsentBoundary key={id} account={id!} type="terms_privacy" title={he.App001} description={he.App002} accept={he.App003} decline={logout} declineLabel={he.Profile001} wording={<><details open><summary>{he.Login024}</summary><p className="prose">{legal.termsBody}</p></details><details><summary>{he.Login025}</summary><p className="prose">{legal.privacyBody}</p></details></>}><AIConsentPrompt account={id!}/><Suspense fallback={null}><GoogleCalendarDebug key={id}/></Suspense><Outlet context={{ account: id, canWrite: access.data?.entitlement?.access === "full", logout }} /></ConsentBoundary>;
 }
 function Denied({ logout }: { logout: () => Promise<void> }) { return <main className="gate"><h1>{he.App004}</h1><p>{he.App005}</p><button onClick={() => void logout()}>{he.Profile001}</button></main>; }
 function WorkspaceRoute() { const {session}=useAuth(); return <NamesConsent><PatientWorkspace key={session!.user.id}/></NamesConsent>; }

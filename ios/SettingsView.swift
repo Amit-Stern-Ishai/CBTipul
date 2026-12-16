@@ -292,6 +292,9 @@ struct SettingsView: View {
                 }
                 .listRowBackground(groupBorderedRow(.only, accent: Theme.gold))
 
+                if auth.isTherapistAuthenticated && !store.isDemoMode {
+                    GoogleCalendarSyncSection().id(auth.currentUserId)
+                }
                 NotificationsSettingsSection(explanation: L10n.settingsNotificationsTherapistExplanation)
 
                 Section(L10n.settingsAccessibilitySectionTitle) {

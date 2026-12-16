@@ -52,7 +52,7 @@ Build command in Cloudflare: `npm ci && npm run build`. Output directory relativ
 - `wrangler.jsonc`: existing Pages configuration (`name: cbtipul-therapist-web`, `pages_build_output_dir: ./dist`, compatibility date `2026-10-11`).
 - `scripts/preview.mjs`: **local-only** `wrangler pages dev dist`; no deployment commands.
 
-No Worker or Pages Function is needed. Do not create zone Worker routes, a `_worker.js`, or backend bindings for this site. `_redirects` and `_headers` are generated once at the artifact root, not inside `/app/`.
+The Google Calendar sync feature adds one narrow Pages Function under `functions/api/google-calendar/[operation].ts`. No zone Worker route or `_worker.js` is needed. `_redirects` and `_headers` are generated once at the artifact root, not inside `/app/`.
 
 Required build variable names: `NODE_VERSION` (`24`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. The two Vite values are public browser configuration. No service-role key, Google/Apple secret or OpenAI key belongs in the build. Wrangler does not require credentials for the local preview. Local preview disables usage metrics with `WRANGLER_SEND_METRICS=false`.
 
@@ -126,3 +126,9 @@ If the Git project's own build regresses before cutover, its previous `a004863` 
 The supplied source articles/scripts and both association files are verified against their byte/hash baseline. Browser checks use Chrome and Cloudflare's local Pages runtime, exercising the emitted `_redirects`, `_headers`, real 404 behavior, generated assets and responsive pages. Supabase/provider requests are intercepted with synthetic fixtures; these are not live service checks.
 
 Before release, validate dashboard/build environment parity, production edge routing/headers/TLS, provider configuration and real auth, CORS, original app-link/store signing fingerprints and installed-device invitation opening. No domains or provider settings have been modified, and no artifact has been uploaded.
+
+## Google Calendar caller-session proxy (December 2026)
+
+The production browser calls `POST /api/google-calendar/connect` (action `begin`) or `POST /api/google-calendar/sync` (actions `status`, `enable`, `pause`). The Pages Function forwards the caller’s bearer session to the corresponding Supabase Edge Function, never a service-role token. It rejects cross-origin requests, extra body fields, unknown operations/actions, and missing authorization; responses are not cached. Supabase remains responsible for validating the session and therapist role.
+
+The Pages runtime must expose `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, matching the browser’s public project configuration. These are public configuration, not server credentials. A missing binding fails closed with HTTP 503. Keep `web/functions` in the Pages build root when deploying; uploading only static `dist` files does not install the proxy. Local production-path checks use `npm run preview` (Wrangler Pages), not Vite’s static preview. Vite-only development does not host this API. No deployment or environment change was performed for this feature.

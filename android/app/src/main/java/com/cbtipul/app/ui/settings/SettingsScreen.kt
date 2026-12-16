@@ -221,6 +221,7 @@ fun SettingsScreen(
                         )
                     }
 
+                    if(!isDemoMode) GoogleCalendarDebugSection()
                     NotificationsSettingsSection(R.string.settings_notifications_therapist_explanation)
 
                     Text(

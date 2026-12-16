@@ -1,0 +1,14 @@
+.calendar-settings{box-sizing:border-box;max-width:42rem;margin:1rem 1.5rem 1rem auto;background:var(--surface,#fff);border:1px solid var(--border-default,#d8e0e8);border-radius:14px;color:var(--text-bright,#123452)}
+.calendar-settings>summary{padding:1rem 1.25rem;cursor:pointer;font-weight:600}
+.calendar-settings>section{padding:0 1.25rem 1.25rem}
+.calendar-settings p{margin:.75rem 0;line-height:1.6}
+.calendar-settings .calendar-toggle{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:44px;font-size:1rem}
+.calendar-toggle input{appearance:none;flex:0 0 2.75rem;width:2.75rem;height:1.625rem;min-height:0;padding:0;margin:0;border-radius:1rem;border:1px solid #687b8e;background:#d8e0e8;position:relative;cursor:pointer;order:2}
+.calendar-toggle input::after{content:'';position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #12345233}
+.calendar-toggle input:checked{background:#2b5f8f;border-color:#2b5f8f}
+.calendar-toggle input:checked::after{right:calc(100% - 21px)}
+.calendar-toggle input:focus-visible{outline:3px solid #2b5f8f;outline-offset:3px}
+.calendar-toggle input:disabled{opacity:.55;cursor:default}
+.calendar-settings .muted{font-size:.875rem;color:#52657a}
+.calendar-settings [role=alert]{color:#a32e40}
+@media(max-width:600px){.calendar-settings{margin:1rem}}
